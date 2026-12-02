@@ -1,0 +1,2190 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAYLAB — стенд лучей: кривые лучи, кривые стены и зеркала</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono/index.css">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+
+:root{
+  --void:#04060d; --deep:#080d1a; --panel:rgba(255,255,255,.042);
+  --panel2:rgba(255,255,255,.072); --panel3:rgba(255,255,255,.115);
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.185);
+  --ink:#eef2ff; --mute:#8f9dbd; --faint:#5f6d8c;
+  --beam:#ffcf5c;        /* источник — тёплый свет */
+  --bounce:#25d9f0;      /* отражённый луч — электрик */
+  --mirror:#a8c0e4;      /* полированное серебро */
+  --wall:#b8926a;        /* кладка */
+  --ember:#ff6a35;       /* поглощение → жар */
+  --bend:#c46bff;        /* кривизна луча */
+  --normal:#ff4fa3;      /* нормаль —_hot magenta */
+  --ok:#2fe0a6; --warn:#ffb020; --danger:#ff5470; --info:#4d9dff;
+  --shadow:0 24px 60px -26px rgba(0,0,0,.92);
+}
+html[data-theme="light"]{
+  --void:#e8ecf6; --deep:#ffffff; --panel:rgba(255,255,255,.86);
+  --panel2:rgba(255,255,255,.98); --panel3:rgba(10,18,38,.055);
+  --line:rgba(10,18,38,.11); --line2:rgba(10,18,38,.21);
+  --ink:#0b1222; --mute:#54628a; --faint:#8391ad;
+  --beam:#b8730a; --bounce:#0787a3; --mirror:#42618f; --wall:#8a6a45;
+  --ember:#e04a12; --bend:#8b2fd6; --normal:#cf1f74;
+  --shadow:0 20px 44px -26px rgba(10,18,38,.44);
+}
+
+*{scrollbar-width:thin;scrollbar-color:var(--bounce) transparent}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track{background:var(--panel3);border-radius:12px}
+::-webkit-scrollbar-thumb{
+  border-radius:12px;border:3px solid transparent;background-clip:padding-box;
+  background:linear-gradient(180deg,var(--beam),var(--bounce) 46%,var(--bend));
+}
+::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#ffe9a8,#7ce9ff 46%,#dfb0ff);background-clip:padding-box}
+::-webkit-scrollbar-corner{background:transparent}
+
+html{scroll-behavior:smooth}
+body{
+  margin:0;min-height:100vh;color:var(--ink);background:var(--void);
+  font-family:'Inter Variable',system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+.field-bg{position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(1100px 700px at 6% -12%,rgba(255,207,92,.15),transparent 60%),
+    radial-gradient(980px 660px at 100% 0%,rgba(37,217,240,.18),transparent 60%),
+    radial-gradient(860px 760px at 52% 118%,rgba(196,107,255,.17),transparent 60%),
+    linear-gradient(180deg,var(--deep),var(--void));
+}
+html[data-theme="light"] .field-bg{
+  background:
+    radial-gradient(1100px 680px at 4% -12%,rgba(255,207,92,.34),transparent 60%),
+    radial-gradient(980px 660px at 100% 0%,rgba(37,217,240,.24),transparent 60%),
+    linear-gradient(180deg,#fff,#e5eaf6);
+}
+.aurora{position:fixed;inset:-25%;z-index:-1;pointer-events:none;opacity:.5;
+  background:conic-gradient(from 0deg at 50% 50%,transparent 0deg,rgba(37,217,240,.12) 60deg,transparent 140deg,rgba(255,207,92,.1) 220deg,transparent 300deg,rgba(196,107,255,.12) 350deg,transparent 360deg);
+  filter:blur(70px);animation:spin 64s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.045;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E")}
+@media (prefers-reduced-motion:reduce){.aurora{animation:none}}
+
+button{font-family:inherit;cursor:pointer;user-select:none}
+input,select{font-family:inherit}
+
+/* ---------- шапка ---------- */
+.top{
+  position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  padding:12px 20px;border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--void) 86%,transparent);backdrop-filter:blur(22px);
+}
+.brand{display:flex;align-items:center;gap:13px;min-width:0}
+.mark{
+  width:46px;height:46px;border-radius:15px;flex:none;display:grid;place-items:center;color:#100a02;
+  background:conic-gradient(from 190deg,var(--beam),var(--bounce),var(--bend),var(--ember),var(--beam));
+  box-shadow:0 14px 34px -14px rgba(255,207,92,.8),inset 0 0 0 1px rgba(255,255,255,.28);
+}
+.mark svg{width:26px;height:26px}
+.brand h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.4px;line-height:1.1}
+.brand h1 em{font-style:normal;background:linear-gradient(96deg,var(--beam),var(--bounce) 55%,var(--bend));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand p{margin:3px 0 0;font-size:11px;color:var(--mute);letter-spacing:.2px}
+
+.hud{display:flex;gap:7px;margin-left:6px;flex-wrap:wrap}
+.pill{
+  display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;
+  border:1px solid var(--line);background:var(--panel);font:600 11px/1 'JetBrains Mono Variable',monospace;color:var(--mute);
+}
+.pill b{font-size:12.5px;color:var(--ink)}
+.pill i{width:7px;height:7px;border-radius:50%;font-style:normal}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.icon-btn{
+  width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--panel);
+  color:var(--mute);display:grid;place-items:center;transition:.18s;
+}
+.icon-btn:hover{color:var(--ink);border-color:var(--line2);background:var(--panel2);transform:translateY(-1px)}
+.icon-btn.act{color:var(--beam);border-color:rgba(255,207,92,.5);background:rgba(255,207,92,.13)}
+.icon-btn svg{width:18px;height:18px}
+
+/* ---------- каркас ---------- */
+main{display:grid;grid-template-columns:392px minmax(0,1fr);gap:16px;padding:16px 20px 30px;max-width:1720px;margin:0 auto;align-items:start}
+.rail{display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(100vh - 108px);overflow-y:auto;padding-right:6px;position:sticky;top:92px}
+.stage{display:flex;flex-direction:column;gap:11px;min-width:0;position:sticky;top:92px}
+
+.card{padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(16px);box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.card-head h2{margin:0;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--mute)}
+.sp{margin-left:auto}
+.tag{padding:5px 8px;border-radius:7px;font:700 10px/1 'JetBrains Mono Variable',monospace;letter-spacing:.7px;
+  background:linear-gradient(120deg,rgba(255,207,92,.2),rgba(37,217,240,.16));border:1px solid rgba(255,207,92,.34);color:var(--beam)}
+.tag.wall{background:linear-gradient(120deg,rgba(184,146,106,.28),rgba(255,106,53,.18));border-color:rgba(184,146,106,.5);color:var(--wall)}
+.tag.bend{background:linear-gradient(120deg,rgba(196,107,255,.24),rgba(37,217,240,.14));border-color:rgba(196,107,255,.46);color:var(--bend)}
+.note{color:var(--mute);font-size:11px;line-height:1.6}
+
+.field{display:block;margin-bottom:9px}
+.field>span{display:block;margin-bottom:5px;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--faint)}
+input[type=text]{
+  width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--panel3);color:var(--ink);
+  font:500 13px/1.25 'JetBrains Mono Variable',monospace;outline:none;transition:.16s;
+}
+input:focus{border-color:var(--bounce);box-shadow:0 0 0 3px rgba(37,217,240,.17)}
+input::placeholder{color:var(--faint)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.g2 .field{margin-bottom:0}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 12px;border-radius:10px;
+  border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:650 12px/1 'Inter Variable',sans-serif;transition:.17s;
+}
+.btn:hover{background:var(--panel3);border-color:var(--line2);transform:translateY(-1px)}
+.btn:active{transform:scale(.975)}
+.btn svg{width:15px;height:15px;flex:none}
+.btn.beam{color:#150c02;border-color:transparent;background:linear-gradient(118deg,var(--beam),#ff9f45);box-shadow:0 12px 26px -14px rgba(255,207,92,.95)}
+.btn.cyan{color:#03151a;border-color:transparent;background:linear-gradient(118deg,var(--bounce),#4d9dff);box-shadow:0 12px 26px -14px rgba(37,217,240,.9)}
+.btn.warm{color:#1a0b03;border-color:transparent;background:linear-gradient(118deg,var(--wall),var(--ember));box-shadow:0 12px 26px -14px rgba(255,106,53,.9)}
+.btn.violet{color:#130420;border-color:transparent;background:linear-gradient(118deg,var(--bend),var(--bounce));box-shadow:0 12px 26px -14px rgba(196,107,255,.9)}
+html[data-theme="light"] .btn.beam,html[data-theme="light"] .btn.cyan,html[data-theme="light"] .btn.warm,html[data-theme="light"] .btn.violet{color:#fff}
+.btn.sm{padding:7px 9px;font-size:11px;border-radius:9px}
+.btn.danger:hover{border-color:rgba(255,84,112,.55);color:var(--danger)}
+.row{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
+.grow{flex:1}
+
+.check{display:flex;align-items:center;gap:9px;margin-top:9px;font-size:12px;color:var(--mute);cursor:pointer;user-select:none}
+.check input{appearance:none;position:relative;flex:none;width:36px;height:20px;margin:0;border-radius:20px;background:var(--panel3);border:1px solid var(--line2);cursor:pointer;transition:.2s}
+.check input::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mute);transition:.24s cubic-bezier(.4,1.4,.4,1)}
+.check input:checked{background:rgba(37,217,240,.24);border-color:var(--bounce)}
+.check input:checked::after{transform:translateX(16px);background:var(--bounce)}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--mute);font:500 11px/1 'JetBrains Mono Variable',monospace;transition:.16s}
+.chip:hover{color:var(--ink);border-color:var(--beam);background:rgba(255,207,92,.13);transform:translateY(-1px)}
+.chip.on{color:#150c02;border-color:transparent;background:linear-gradient(118deg,var(--beam),var(--bounce))}
+
+.pf{margin-bottom:11px}
+.ph{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:1px}
+.ph span{font-size:10px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--faint)}
+.ph b{font:700 12px/1 'JetBrains Mono Variable',monospace;color:var(--bounce)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5px;margin:6px 0 2px;border-radius:5px;background:var(--panel3);border:1px solid var(--line);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;height:17px;border-radius:50%;border:2px solid var(--deep);cursor:pointer;background:linear-gradient(140deg,var(--beam),var(--bounce));box-shadow:0 4px 13px -2px rgba(37,217,240,.9)}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;border:2px solid var(--deep);cursor:pointer;background:linear-gradient(140deg,var(--beam),var(--bounce))}
+.pf.warm input[type=range]::-webkit-slider-thumb{background:linear-gradient(140deg,var(--wall),var(--ember))}
+.pf.warm .ph b{color:var(--ember)}
+.pf.violet input[type=range]::-webkit-slider-thumb{background:linear-gradient(140deg,var(--bend),var(--bounce))}
+.pf.violet .ph b{color:var(--bend)}
+.pf.dim{opacity:.42}
+
+.sw{position:relative;display:inline-block;flex:none;width:22px;height:22px;padding:0;overflow:hidden;border-radius:7px;border:1px solid var(--line2);background:var(--bounce);cursor:pointer;transition:.15s}
+.sw:hover{transform:scale(1.13);box-shadow:0 0 13px rgba(255,255,255,.3)}
+.sw input{position:absolute;inset:-8px;width:44px;height:44px;padding:0;border:0;opacity:0;cursor:pointer}
+.crow{display:flex;align-items:center;gap:9px;margin-bottom:9px;font-size:11px;color:var(--mute)}
+
+.segbtn{
+  display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;padding:9px 5px;border-radius:11px;
+  border:1px solid var(--line);background:var(--panel2);color:var(--mute);text-align:center;font:650 10.5px/1.15 'Inter Variable',sans-serif;transition:.16s;
+}
+.segbtn svg{width:100%;height:18px;color:var(--bounce);opacity:.85}
+.segbtn:hover{color:var(--ink);border-color:var(--line2);transform:translateY(-2px)}
+.segbtn.on{color:#04141a;border-color:transparent;background:linear-gradient(132deg,var(--beam),var(--bounce))}
+.segbtn.on svg{color:#04141a;opacity:1}
+.segbtn.violet.on{background:linear-gradient(132deg,var(--bend),var(--bounce));color:#120420}
+.segbtn.violet.on svg{color:#120420}
+.segbtn.violet svg{color:var(--bend)}
+.segbtn.warm.on{background:linear-gradient(132deg,var(--wall),var(--ember));color:#1a0b03}
+.segbtn.warm.on svg{color:#1a0b03}
+.segbtn.warm svg{color:var(--wall)}
+html[data-theme="light"] .segbtn.on{color:#fff}
+html[data-theme="light"] .segbtn.on svg{color:#fff}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.seg2 .segbtn{flex-direction:row;justify-content:center;padding:11px 8px;font-size:12px}
+.seg2 .segbtn svg{width:18px;height:18px}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}
+
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:236px;overflow-y:auto}
+.list li{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;background:var(--panel2);border:1px solid transparent;cursor:pointer;transition:.15s}
+.list li:hover{border-color:var(--line2)}
+.list li.sel{border-color:rgba(37,217,240,.5);background:rgba(37,217,240,.1)}
+.list li.sel.warm{border-color:rgba(255,106,53,.55);background:rgba(255,106,53,.1)}
+.list li.off{opacity:.42}
+.list .nm{min-width:28px;font:700 12px/1 'JetBrains Mono Variable',monospace}
+.list .cd{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono Variable',monospace;color:var(--mute)}
+.xb{display:grid;place-items:center;padding:3px;border:0;border-radius:6px;background:transparent;color:var(--faint);transition:.15s}
+.xb:hover{color:var(--danger);background:rgba(255,84,112,.15)}
+.xb svg{width:14px;height:14px}
+.empty{padding:14px 6px;text-align:center;font-size:11.5px;line-height:1.6;color:var(--faint)}
+
+.metrics{display:flex;flex-direction:column;gap:6px}
+.m{display:flex;align-items:baseline;gap:10px;padding:7px 10px;border-radius:9px;background:var(--panel2);font-size:12px}
+.m .k{flex:1;min-width:0;color:var(--mute)}
+.m .v{white-space:nowrap;text-align:right;font:650 12px/1.2 'JetBrains Mono Variable',monospace}
+.m.hl{background:linear-gradient(100deg,rgba(255,207,92,.16),rgba(37,217,240,.1));border:1px solid rgba(255,207,92,.26)}
+.m.hl .v{color:var(--beam)}
+.m.ok{background:rgba(47,224,166,.1);border:1px solid rgba(47,224,166,.3)}
+.m.ok .v{color:var(--ok)}
+.m.hot{background:linear-gradient(100deg,rgba(255,106,53,.17),rgba(184,146,106,.12));border:1px solid rgba(255,106,53,.34)}
+.m.hot .v{color:var(--ember)}
+.m.vio{background:linear-gradient(100deg,rgba(196,107,255,.17),rgba(37,217,240,.1));border:1px solid rgba(196,107,255,.34)}
+.m.vio .v{color:var(--bend)}
+
+.law{display:flex;align-items:center;gap:11px;padding:11px 12px;margin-bottom:11px;border-radius:12px;
+  background:linear-gradient(110deg,rgba(47,224,166,.14),rgba(37,217,240,.1));border:1px solid rgba(47,224,166,.32)}
+.law .eq{font:800 15px/1 'JetBrains Mono Variable',monospace;color:var(--ok);white-space:nowrap}
+.law .tx{font-size:10.5px;line-height:1.45;color:var(--mute)}
+
+.tbl{width:100%;margin-top:10px;border-collapse:collapse;font:500 11px/1.4 'JetBrains Mono Variable',monospace}
+.tbl th{padding:6px;text-align:right;border-bottom:1px solid var(--line);font:700 9px/1 'Inter Variable',sans-serif;letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl td{padding:6px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+.tbl tr:last-child td{border-bottom:0}
+.tbl .i{color:var(--beam)}.tbl .r{color:var(--bounce)}.tbl .w{color:var(--ember)}
+
+/* ---------- сцена ---------- */
+.stagebar{display:flex;align-items:center;gap:11px;padding:9px 13px;border-radius:13px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(16px)}
+.stagebar .t{white-space:nowrap;font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--mute)}
+.readout{margin-left:auto;max-width:46%;padding:7px 10px;border-radius:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--line);background:var(--panel3);color:var(--bounce);font:500 11px/1 'JetBrains Mono Variable',monospace}
+.tools{display:flex;gap:5px}
+.tools button{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--mute);font-size:15px;line-height:1;transition:.15s}
+.tools button:hover{color:var(--ink);border-color:var(--bounce);background:rgba(37,217,240,.14)}
+.tools button svg{width:15px;height:15px}
+
+.canvas-box{position:relative;height:calc(100vh - 268px);min-height:430px;border-radius:17px;overflow:hidden;border:1px solid var(--line);background:var(--panel);box-shadow:var(--shadow)}
+.canvas-box canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.hud-tl{position:absolute;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;max-width:60%}
+.hud-tl span{padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:650 10.5px/1 'JetBrains Mono Variable',monospace;backdrop-filter:blur(9px)}
+.legend{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+.legend span{padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:600 10px/1 'JetBrains Mono Variable',monospace;backdrop-filter:blur(9px)}
+.hint{position:absolute;left:12px;bottom:11px;max-width:calc(100% - 24px);padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--faint);font-size:10.5px;line-height:1.5;pointer-events:none;backdrop-filter:blur(9px)}
+
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}
+.stat{padding:10px 12px;border-radius:13px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px);position:relative;overflow:hidden}
+.stat::after{content:'';position:absolute;left:0;top:0;width:100%;height:2px;background:var(--accent,var(--bounce));opacity:.85}
+.stat span{display:block;font-size:9.5px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--faint);margin-bottom:4px}
+.stat b{font:750 17px/1 'JetBrains Mono Variable',monospace;color:var(--ink);letter-spacing:-.4px}
+.stat i{font-style:normal;font-size:10.5px;color:var(--mute);margin-left:3px}
+
+#toast{position:fixed;left:50%;bottom:24px;z-index:99;display:flex;align-items:center;gap:12px;padding:11px 16px;border-radius:13px;opacity:0;pointer-events:none;transform:translate(-50%,20px);border:1px solid var(--line2);background:var(--panel2);color:var(--ink);font-size:12px;font-weight:650;backdrop-filter:blur(18px);box-shadow:var(--shadow);transition:.28s cubic-bezier(.3,1.3,.4,1)}
+#toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast.err{border-color:rgba(255,84,112,.55);color:var(--danger)}
+#toast.ok{border-color:rgba(47,224,166,.5);color:var(--ok)}
+#toast button{border:1px solid var(--line2);background:var(--panel3);color:var(--ink);padding:5px 10px;border-radius:8px;font:650 11px/1 'Inter Variable',sans-serif}
+.shake{animation:sh .34s}
+@keyframes sh{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+
+@media (max-width:1120px){
+  main{grid-template-columns:1fr;padding:14px 12px 28px}
+  .rail{position:static;max-height:none;overflow:visible;padding-right:0;order:2}
+  .stage{position:static;order:1}
+  .canvas-box{height:58vh;min-height:340px}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .hud{display:none}
+  .top{padding:10px 12px}
+  .readout{max-width:38%}
+}
+@media (max-width:520px){
+  .brand p{display:none}
+  .stats{grid-template-columns:1fr 1fr}
+  .g4{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<div class="field-bg"></div><div class="aurora"></div><div class="grain"></div>
+
+<header class="top">
+  <div class="brand">
+    <div class="mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 20C6 6 13 3 21 9"/><path d="M16.5 3.2l4.6 4.6" opacity=".62"/><circle cx="7.6" cy="10.4" r="1.7" fill="currentColor" stroke="none"/>
+      </svg>
+    </div>
+    <div>
+      <h1>RAY<em>LAB</em> — стенд лучей</h1>
+      <p>кривые лучи · кривые стены · зеркала · закон отражения</p>
+    </div>
+  </div>
+  <div class="hud">
+    <div class="pill"><i style="background:var(--beam);box-shadow:0 0 8px var(--beam)"></i>лучей <b id="hudRays">5</b></div>
+    <div class="pill"><i style="background:var(--bounce);box-shadow:0 0 8px var(--bounce)"></i>отражений <b id="hudHits">0</b></div>
+    <div class="pill"><i style="background:var(--ember);box-shadow:0 0 8px var(--ember)"></i>погашено <b id="hudAbs">0</b></div>
+    <div class="pill"><i style="background:var(--bend);box-shadow:0 0 8px var(--bend)"></i>форма <b id="hudBend">дуга</b></div>
+  </div>
+  <div class="top-right">
+    <button type="button" class="icon-btn act" id="btnPlay" title="Пуск / пауза фотонов (Пробел)">
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    </button>
+    <button type="button" class="icon-btn" id="btnUndo" title="Отменить (Ctrl+Z)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.3-9.3L3 7"/></svg>
+    </button>
+    <button type="button" class="icon-btn" id="btnPng" title="Скачать PNG">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+    </button>
+    <button type="button" class="icon-btn" id="btnTheme" title="Сменить тему">
+      <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- ================= ПУЛЬТ ================= -->
+  <div class="rail">
+
+    <div class="card">
+      <div class="card-head"><h2>Источник света</h2><span class="sp"></span><span class="tag" id="tagRays">лучей · 5</span></div>
+      <div id="ctlSource"></div>
+      <div class="g2">
+        <label class="field"><span>Источник X</span><input type="text" id="srcX" value="-10.5" autocomplete="off" spellcheck="false"></label>
+        <label class="field"><span>Источник Y</span><input type="text" id="srcY" value="-3.5" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="crow" style="margin-top:10px">
+        <label class="sw" id="swBeam"><input type="color" id="colBeam" value="#ffcf5c"></label><span>луч</span>
+        <span class="sp"></span>
+        <label class="sw" id="swBounce"><input type="color" id="colBounce" value="#25d9f0"></label><span>отражение</span>
+      </div>
+      <div class="row">
+        <button type="button" class="btn grow" id="toolSel">Курсор</button>
+        <button type="button" class="btn grow" id="toolMirror">+ Зеркало</button>
+        <button type="button" class="btn grow" id="toolWall">+ Стена</button>
+      </div>
+      <p class="note" style="margin:10px 0 0">Тяните источник и его рукоятку. Поверхность тянется за тело, за концы — поворот и длина. У кривой стены тяните <b style="color:var(--bend)">фиолетовые узлы</b>.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Кривизна луча</h2><span class="sp"></span><span class="tag bend" id="tagBend">дуга</span></div>
+      <div class="g4" id="bendModes">
+        <button type="button" class="segbtn" data-bend="straight"><svg viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8h28"/></svg>Прямой</button>
+        <button type="button" class="segbtn violet" data-bend="arc"><svg viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 13C8 13 18 11 30 3"/></svg>Дуга</button>
+        <button type="button" class="segbtn violet" data-bend="mirage"><svg viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12C10 12 14 4 20 4s8 5 10 5"/><path d="M2 15h28" opacity=".45"/></svg>Мираж</button>
+        <button type="button" class="segbtn violet" data-bend="wave"><svg viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8c4-7 6 7 10 0s6 7 10 0 6 4 8 2"/></svg>Волна</button>
+      </div>
+      <div id="ctlBend"></div>
+      <div id="tgBend"></div>
+      <p class="note" style="margin:10px 0 0">Дуга — постоянная κ, радиус R = 1/κ. Мираж — κ зависит от высоты, как в нагретом воздухе у земли. Волна — синусоидальное отклонение направления.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Поверхность</h2><span class="sp"></span><span class="tag" id="tagSurf">M1</span></div>
+      <div class="seg2" id="surfTypes">
+        <button type="button" class="segbtn" data-type="mirror">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 19L20 5"/><path d="M6.5 21l-1.5-1.5M10 21l-1.5-1.5M13.5 21l-1.5-1.5M17 21l-1.5-1.5" opacity=".6"/></svg>Зеркало
+        </button>
+        <button type="button" class="segbtn warm" data-type="wall">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="1"/><path d="M3 12h18M9 6v6M15 12v6"/></svg>Глухая стена
+        </button>
+      </div>
+      <div class="seg3" id="surfForms">
+        <button type="button" class="segbtn" data-form="line"><svg viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12L29 4"/></svg>Прямая</button>
+        <button type="button" class="segbtn violet" data-form="arc"><svg viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12C10 2 22 2 29 12"/></svg>Дуга</button>
+        <button type="button" class="segbtn violet" data-form="spline"><svg viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12C9 2 13 14 18 8s7-6 11-2"/><circle cx="3" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="8" r="1.8" fill="currentColor"/><circle cx="29" cy="6" r="1.8" fill="currentColor"/></svg>Кривая</button>
+      </div>
+      <div id="ctlSurf"></div>
+      <div id="splineTools" style="display:none">
+        <div class="row" style="margin-top:0">
+          <button type="button" class="btn sm grow" id="spAdd">+ узел</button>
+          <button type="button" class="btn sm grow" id="spDel">− узел</button>
+          <span class="tag bend" id="spCount" style="align-self:center">узлов · 4</span>
+        </div>
+        <div class="chips">
+          <button type="button" class="chip" data-shape="wave">Волна</button>
+          <button type="button" class="chip" data-shape="arch">Арка</button>
+          <button type="button" class="chip" data-shape="spiral">Спираль</button>
+          <button type="button" class="chip" data-shape="ring">Кольцо</button>
+          <button type="button" class="chip" data-shape="zigzag">Зигзаг</button>
+        </div>
+      </div>
+      <div class="crow" style="margin-top:11px">
+        <label class="sw" id="swSurf"><input type="color" id="colSurf" value="#a8c0e4"></label><span>цвет</span>
+        <span class="sp"></span><span class="note" id="surfKind">плоское зеркало</span>
+      </div>
+      <div class="row">
+        <button type="button" class="btn cyan grow" id="addMirror">+ Зеркало</button>
+        <button type="button" class="btn warm grow" id="addWall">+ Стена</button>
+      </div>
+      <div class="row">
+        <button type="button" class="btn grow" id="dupSurf">Копия</button>
+        <button type="button" class="btn danger grow" id="delSurf">Удалить</button>
+      </div>
+      <ul class="list" id="surfList" style="margin-top:11px"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Трассировка и вид</h2></div>
+      <div id="ctlTrace"></div>
+      <div id="tgView"></div>
+      <div class="row">
+        <button type="button" class="btn grow" id="btnRandom">Случайная сцена</button>
+        <button type="button" class="btn danger grow" id="btnClear">Очистить всё</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Сцены</h2><span class="sp"></span><span class="note" id="sceneName">—</span></div>
+      <div class="chips" id="presets" style="margin-top:0"></div>
+      <div class="row">
+        <button type="button" class="btn sm grow" id="btnSave">Сохранить файл</button>
+        <button type="button" class="btn sm grow" id="btnOpen">Открыть файл</button>
+        <button type="button" class="btn sm" id="btnReset" title="Вернуть сцену по умолчанию">Сброс</button>
+      </div>
+      <input type="file" id="fileIn" accept="application/json,.json" style="display:none">
+      <p class="note" style="margin:10px 0 0">Сцена сохраняется в браузере автоматически. Горячие клавиши: <b>Пробел</b> — фотоны, <b>1/2/3</b> — курсор / зеркало / стена, <b>Delete</b> — удалить, <b>Ctrl+Z</b> — отменить.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Углы и энергия луча</h2></div>
+      <div class="law"><span class="eq">∠i = ∠r</span><span class="tx">На зеркале угол отражения равен углу падения относительно нормали. Глухая стена гасит луч: часть энергии поглощается, часть рассеивается матово.</span></div>
+      <div class="metrics" id="metrics"></div>
+      <div style="overflow-x:auto"><table class="tbl" id="hitTable"></table></div>
+    </div>
+
+  </div>
+
+  <!-- ================= СЦЕНА ================= -->
+  <div class="stage">
+    <div class="stagebar">
+      <span class="t">Оптический стенд</span>
+      <span class="readout" id="readout">наведите курсор</span>
+      <div class="tools">
+        <button type="button" data-z="in" title="Приблизить">+</button>
+        <button type="button" data-z="out" title="Отдалить">−</button>
+        <button type="button" data-z="fit" title="Показать всё"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button type="button" data-z="reset" title="Сброс вида"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      </div>
+    </div>
+    <div class="canvas-box" id="box">
+      <canvas id="cv"></canvas>
+      <div class="hud-tl" id="hudTL"></div>
+      <div class="legend" id="legend"></div>
+      <div class="hint" id="hint">Тяните источник и поверхности · колесо — масштаб · двойной клик — сброс вида</div>
+    </div>
+    <div class="stats">
+      <div class="stat" style="--accent:var(--bounce)"><span>Отражений</span><b id="stHits">0</b></div>
+      <div class="stat" style="--accent:var(--ember)"><span>Погашено стенами</span><b id="stAbs">0</b><i id="stAbsOf"></i></div>
+      <div class="stat" style="--accent:var(--beam)"><span>Длина луча</span><b id="stLen">0</b></div>
+      <div class="stat" style="--accent:var(--bend)"><span>Отклонение</span><b id="stDev">0</b><i>°</i></div>
+      <div class="stat" style="--accent:var(--ok)"><span>Ошибка ∠i−∠r</span><b id="stErr">0</b><i>°</i></div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+/* ==========================================================
+   УТИЛИТЫ
+   ========================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const TAU = Math.PI * 2, D2R = Math.PI / 180, R2D = 180 / Math.PI;
+
+function fmt(v, d = 3) {
+  if (v == null || Number.isNaN(v)) return '—';
+  if (!isFinite(v)) return v > 0 ? '∞' : '−∞';
+  const a = Math.abs(v);
+  if (a !== 0 && (a < 1e-4 || a >= 1e7)) return v.toExponential(2);
+  let s = v.toFixed(d);
+  if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+  return s === '-0' ? '0' : s;
+}
+function num(v) {
+  if (typeof v !== 'string') return v;
+  const s = v.trim().replace(/,/g, '.');
+  if (!s) return NaN;
+  const n = Number(s);
+  return isFinite(n) ? n : NaN;
+}
+function niceNum(raw) {
+  if (!(raw > 0) || !isFinite(raw)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+  return (n < 1.6 ? 1 : n < 3.6 ? 2 : n < 7.6 ? 5 : 10) * p;
+}
+function hexA(hex, a) {
+  const h = String(hex).replace('#', '');
+  const s = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  const n = parseInt(s, 16) || 0;
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+function shade(hex, k) {
+  const h = String(hex).replace('#', '');
+  const s = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  const n = parseInt(s, 16) || 0;
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if (k >= 0) { r += (255 - r) * k; g += (255 - g) * k; b += (255 - b) * k; }
+  else { r *= 1 + k; g *= 1 + k; b *= 1 + k; }
+  return 'rgb(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ')';
+}
+function roundRect(c, x, y, w, h, r) {
+  r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+const dot = (a, b) => a.x * b.x + a.y * b.y;
+const cross = (a, b) => a.x * b.y - a.y * b.x;
+const norm = v => { const L = Math.hypot(v.x, v.y) || 1; return { x: v.x / L, y: v.y / L }; };
+const rot = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }; };
+
+let toastT = null, toastAction = null;
+function toast(msg, kind = '', action = null) {
+  const el = $('#toast');
+  el.innerHTML = '';
+  el.appendChild(document.createTextNode(msg));
+  toastAction = action;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = action.label;
+    b.addEventListener('click', () => { el.className = ''; action.fn(); });
+    el.appendChild(b);
+  }
+  el.className = 'show ' + kind;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { el.className = kind; }, action ? 6000 : 2600);
+}
+
+/* ==========================================================
+   СОСТОЯНИЕ
+   ========================================================== */
+const S = {
+  src: { x: -10.5, y: -3.5, ang: 12 },
+  rays: 5, spread: 14,
+  bendMode: 'arc', bend: .16, waveAmp: 26, waveLen: 6, bendAfter: true, guide: true,
+  bounces: 9, refl: .93, scatter: 3, measure: 1, width: 2.2, glow: 15, speed: 1.1,
+  beam: '#ffcf5c', bounce: '#25d9f0',
+  surfs: [], sel: 0, nextId: 1,
+  normals: true, angles: true, spots: true, photons: true, grid: true, arrows: true, fade: true, nodes: true,
+  tool: 'select', place: 'mirror',
+  playing: true, phase: 0, fanParallel: false,
+  sceneName: 'Зеркала и кривые стены',
+  theme: 'dark'
+};
+const BEND_NAME = { straight: 'прямой', arc: 'дуга', mirage: 'мираж', wave: 'волна' };
+const FORM_NAME = { line: 'прямая', arc: 'дуга', spline: 'кривая' };
+
+const CT_D = { grid:'rgba(255,255,255,.042)', grid2:'rgba(255,255,255,.098)', axis:'#6f81a4',
+  tick:'#8797b8', label:'#bcc9e4', ink:'#eef2ff', tipBg:'rgba(6,10,20,.95)', tipBd:'rgba(255,255,255,.18)', bg:'#080d1a' };
+const CT_L = { grid:'rgba(10,18,38,.06)', grid2:'rgba(10,18,38,.14)', axis:'#8fa0bb',
+  tick:'#54628a', label:'#33415c', ink:'#0b1222', tipBg:'rgba(255,255,255,.97)', tipBd:'rgba(10,18,38,.16)', bg:'#ffffff' };
+let CT = CT_D;
+
+const RUN = { paths: [], dirty: true, hover: null, drag: null, undo: [], stats: { hits:0, abs:0, len:0, dev:0, err:0 } };
+
+/* ==========================================================
+   ГЕОМЕТРИЯ ПОВЕРХНОСТЕЙ
+   ========================================================== */
+function makeSurf(type, over) {
+  const s = {
+    id: S.nextId++, type: type || 'mirror', form: 'line',
+    x: 3, y: 0, len: 9, ang: 90, curve: 0,
+    pts: null, albedo: .32, on: true,
+    color: type === 'wall' ? '#b8926a' : '#a8c0e4'
+  };
+  Object.assign(s, over || {});
+  if (s.form === 'spline' && (!s.pts || s.pts.length < 2)) s.pts = defaultSpline(s);
+  return s;
+}
+const surfLabel = s => (s.type === 'wall' ? 'W' : 'M') + s.id;
+const selSurf = () => S.surfs.find(s => s.id === S.sel) || S.surfs[0] || null;
+
+function defaultSpline(s) {
+  const a = s.ang * D2R, u = { x: Math.cos(a), y: Math.sin(a) }, n = { x: -u.y, y: u.x };
+  const h = Math.max(2, s.len / 2);
+  return [-1, -.34, .34, 1].map((t, i) => ({
+    x: s.x + u.x * h * t + n.x * (i % 2 ? 2.2 : -1.4),
+    y: s.y + u.y * h * t + n.y * (i % 2 ? 2.2 : -1.4)
+  }));
+}
+function crPoint(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  const f = (a, b, c, d) => .5 * ((2 * b) + (-a + c) * t + (2*a - 5*b + 4*c - d) * t2 + (-a + 3*b - 3*c + d) * t3);
+  return { x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) };
+}
+function crTan(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const f = (a, b, c, d) => .5 * ((-a + c) + 2 * (2*a - 5*b + 4*c - d) * t + 3 * (-a + 3*b - 3*c + d) * t2);
+  return { x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) };
+}
+function surfKey(m) {
+  if (m.form === 'spline') return 'S' + m.pts.map(p => p.x.toFixed(3) + ',' + p.y.toFixed(3)).join(';');
+  return m.form + '|' + m.x.toFixed(3) + '|' + m.y.toFixed(3) + '|' + m.len.toFixed(3) + '|' + m.ang.toFixed(2) + '|' + m.curve.toFixed(3);
+}
+function buildPoly(m) {
+  if (m.form === 'spline') {
+    const cps = m.pts;
+    if (!cps || cps.length < 2) return { pts: [{x:m.x,y:m.y},{x:m.x+1,y:m.y}], tan: [{x:1,y:0},{x:1,y:0}] };
+    const P = [cps[0], ...cps, cps[cps.length - 1]];
+    const segs = cps.length - 1, per = Math.max(10, Math.ceil(96 / segs));
+    const pts = [], tan = [];
+    for (let i = 0; i < segs; i++) {
+      const p0 = P[i], p1 = P[i+1], p2 = P[i+2], p3 = P[i+3];
+      for (let j = 0; j < per; j++) {
+        const t = j / per;
+        pts.push(crPoint(p0, p1, p2, p3, t));
+        tan.push(norm(crTan(p0, p1, p2, p3, t)));
+      }
+    }
+    const li = segs - 1;
+    pts.push({ x: cps[segs].x, y: cps[segs].y });
+    tan.push(norm(crTan(P[li], P[li+1], P[li+2], P[li+3], 1)));
+    return { pts, tan };
+  }
+  const a = m.ang * D2R, u = { x: Math.cos(a), y: Math.sin(a) }, n = { x: -u.y, y: u.x };
+  const h = Math.max(.05, m.len / 2);
+  const A = { x: m.x - u.x*h, y: m.y - u.y*h }, B = { x: m.x + u.x*h, y: m.y + u.y*h };
+  if (m.form === 'line' || Math.abs(m.curve) < .005) return { pts: [A, B], tan: [u, u] };
+  const sg = m.curve * h * .6;
+  const R = (h*h + sg*sg) / (2 * Math.abs(sg)), sign = Math.sign(sg);
+  const O = { x: m.x - sign*n.x*(R - Math.abs(sg)), y: m.y - sign*n.y*(R - Math.abs(sg)) };
+  const a0 = Math.atan2(A.y - O.y, A.x - O.x);
+  const aP = Math.atan2(sign*n.y, sign*n.x);
+  let d = aP - a0;
+  while (d > Math.PI) d -= TAU;
+  while (d < -Math.PI) d += TAU;
+  const N = 72, pts = [], tan = [], dirSign = Math.sign(d) || 1;
+  for (let i = 0; i <= N; i++) {
+    const ang = a0 + d * 2 * (i / N);
+    pts.push({ x: O.x + Math.cos(ang)*R, y: O.y + Math.sin(ang)*R });
+    tan.push({ x: -Math.sin(ang)*dirSign, y: Math.cos(ang)*dirSign });
+  }
+  return { pts, tan };
+}
+function ensurePoly(m) {
+  const k = surfKey(m);
+  if (!m._poly || m._key !== k) { m._poly = buildPoly(m); m._key = k; }
+  return m._poly;
+}
+function rebuildCaches() { S.surfs.forEach(ensurePoly); }
+function polyAt(m, t) {
+  const p = ensurePoly(m), n = p.pts.length - 1;
+  const f = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i;
+  return { x: p.pts[i].x + (p.pts[i+1].x - p.pts[i].x)*u, y: p.pts[i].y + (p.pts[i+1].y - p.pts[i].y)*u };
+}
+function surfEnds(m) {
+  const p = ensurePoly(m);
+  return [p.pts[0], p.pts[p.pts.length - 1]];
+}
+function intersectSurf(p, d, m, maxT) {
+  if (!m.on) return null;
+  const poly = m._poly;
+  if (!poly) return null;
+  const lim = maxT === undefined ? Infinity : maxT;
+  const pts = poly.pts, tan = poly.tan;
+  let best = null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const A = pts[i], B = pts[i+1];
+    const ex = B.x - A.x, ey = B.y - A.y;
+    const den = d.x * ey - d.y * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const qx = A.x - p.x, qy = A.y - p.y;
+    const t = (qx * ey - qy * ex) / den;
+    if (t < 1e-6 || t > lim || (best && t >= best.t)) continue;
+    const u = (qx * d.y - qy * d.x) / den;
+    if (u < -1e-9 || u > 1 + 1e-9) continue;
+    const tt = norm({ x: tan[i].x + (tan[i+1].x - tan[i].x)*u, y: tan[i].y + (tan[i+1].y - tan[i].y)*u });
+    let n = { x: -tt.y, y: tt.x };
+    if (n.x * d.x + n.y * d.y > 0) n = { x: -n.x, y: -n.y };
+    best = { t, point: { x: p.x + d.x*t, y: p.y + d.y*t }, n };
+  }
+  return best;
+}
+function nearestHit(p, d, maxT) {
+  let best = null;
+  for (const s of S.surfs) {
+    const h = intersectSurf(p, d, s, maxT);
+    if (h && (!best || h.t < best.t)) best = { t: h.t, point: h.point, n: h.n, s };
+  }
+  return best;
+}
+function boxExit(p, d, R) {
+  let best = R * 4;
+  const test = t => { if (t > 1e-6 && t < best) best = t; };
+  if (Math.abs(d.x) > 1e-9) { test((R - p.x)/d.x); test((-R - p.x)/d.x); }
+  if (Math.abs(d.y) > 1e-9) { test((R - p.y)/d.y); test((-R - p.y)/d.y); }
+  return { x: p.x + d.x*best, y: p.y + d.y*best };
+}
+
+/* ==========================================================
+   ТРАССИРОВКА
+   ========================================================== */
+const DS = .17, MAX_STEPS = 780, SCATTER_STEPS = 200;
+function kappaAt(p) {
+  if (S.bendMode === 'arc') return S.bend;
+  if (S.bendMode === 'mirage') return S.bend * clamp(1.3 - (p.y + 10) / 15, -1.6, 1.6);
+  return 0;
+}
+function traceRay(origin, dir, budget, allowScatter) {
+  const pts = [{ x: origin.x, y: origin.y }];
+  const legEnd = [], hits = [];
+  const maxB = budget === undefined ? S.bounces : budget;
+  const cap = allowScatter ? MAX_STEPS : SCATTER_STEPS;
+  let p = { x: origin.x, y: origin.y }, d = norm(dir), base = { x: d.x, y: d.y };
+  const first = { x: d.x, y: d.y };
+  let power = 1, sSince = 0, steps = 0, leg = 0, blocked = null;
+
+  const register = (h, inDir) => {
+    const inc = Math.acos(clamp(-dot(inDir, h.n), -1, 1)) * R2D;
+    if (h.s.type === 'wall') {
+      const alb = clamp(h.s.albedo, 0, .95);
+      hits.push({ p: h.point, n: h.n, inc, ref: 0, s: h.s, inDir, outDir: null, power, wall: true });
+      blocked = { s: h.s, p: h.point, n: h.n, inc, energy: power, absorbed: power*(1-alb), scattered: power*alb };
+      power = 0;
+      return null;
+    }
+    const k = 2 * dot(inDir, h.n);
+    const out = norm({ x: inDir.x - k*h.n.x, y: inDir.y - k*h.n.y });
+    hits.push({ p: h.point, n: h.n, inc, ref: Math.acos(clamp(dot(out, h.n), -1, 1))*R2D, s: h.s, inDir, outDir: out, power, wall: false });
+    power *= S.refl;
+    return out;
+  };
+
+  for (let b = 0; b < maxB; b++) {
+    const bending = S.bendMode !== 'straight' && (leg === 0 || S.bendAfter) &&
+      (S.bendMode === 'wave' ? S.waveAmp > .05 : Math.abs(S.bend) > .0015);
+
+    if (!bending) {
+      const h = nearestHit(p, d);
+      if (!h) { pts.push(boxExit(p, d, 60)); legEnd.push(pts.length - 1); break; }
+      pts.push(h.point); legEnd.push(pts.length - 1);
+      const out = register(h, d);
+      if (!out) break;
+      d = out; base = { x: out.x, y: out.y }; sSince = 0; leg++;
+      p = { x: h.point.x + d.x*1e-6, y: h.point.y + d.y*1e-6 };
+      if (S.fade && power < .05) { pts.push(boxExit(p, d, 60)); legEnd.push(pts.length - 1); break; }
+      if (b === maxB - 1) { pts.push(boxExit(p, d, 60)); legEnd.push(pts.length - 1); }
+      continue;
+    }
+
+    let ended = false;
+    while (steps < cap) {
+      steps++;
+      const mid = { x: p.x + d.x*DS*.5, y: p.y + d.y*DS*.5 };
+      let nd;
+      if (S.bendMode === 'wave') {
+        nd = rot(base, S.waveAmp * D2R * Math.sin(TAU * (sSince + DS) / Math.max(.4, S.waveLen)));
+      } else {
+        nd = norm(rot(d, kappaAt(mid) * DS));
+      }
+      const seg = norm(nd);
+      const h = nearestHit(p, seg, DS);
+      if (h) {
+        pts.push(h.point); legEnd.push(pts.length - 1);
+        const out = register(h, seg);
+        if (!out) { ended = true; break; }
+        d = out; base = { x: out.x, y: out.y }; sSince = 0; leg++;
+        p = { x: h.point.x + d.x*1e-6, y: h.point.y + d.y*1e-6 };
+        if (S.fade && power < .05) { pts.push(boxExit(p, d, 60)); legEnd.push(pts.length - 1); ended = true; }
+        break;
+      }
+      p = { x: p.x + seg.x*DS, y: p.y + seg.y*DS };
+      d = seg; sSince += DS;
+      pts.push({ x: p.x, y: p.y });
+      if (Math.abs(p.x) > 62 || Math.abs(p.y) > 62) { legEnd.push(pts.length - 1); ended = true; break; }
+    }
+    if (ended) break;
+    if (steps >= cap) { legEnd.push(pts.length - 1); break; }
+    if (b === maxB - 1) { pts.push(boxExit(p, d, 20)); legEnd.push(pts.length - 1); break; }
+  }
+  if (!legEnd.length || legEnd[legEnd.length-1] !== pts.length - 1) legEnd.push(pts.length - 1);
+
+  let len = 0;
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    len += Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y);
+    cum.push(len);
+  }
+  const last = pts.length > 1 ? norm({ x: pts[pts.length-1].x - pts[pts.length-2].x, y: pts[pts.length-1].y - pts[pts.length-2].y }) : first;
+  const dev = Math.acos(clamp(dot(first, last), -1, 1)) * R2D;
+
+  const scatter = [];
+  if (blocked && allowScatter && S.scatter > 0 && blocked.scattered > .02) {
+    const n = Math.round(S.scatter);
+    for (let j = 0; j < n; j++) {
+      const a = ((j + .5)/n - .5) * Math.PI * .92;
+      const nd = rot(blocked.n, a);
+      const o = { x: blocked.p.x + nd.x*1e-5, y: blocked.p.y + nd.y*1e-5 };
+      const sp = traceRay(o, nd, Math.min(2, S.bounces), false);
+      sp.energy = blocked.scattered / n;
+      scatter.push(sp);
+    }
+  }
+  return { pts, legEnd, hits, len, cum, power, dev, blocked, scatter };
+}
+function traceAll() {
+  rebuildCaches();
+  RUN.paths = [];
+  const n = Math.max(1, Math.round(S.rays));
+  const a0 = S.src.ang * D2R;
+  const dir0 = { x: Math.cos(a0), y: Math.sin(a0) };
+  const perp = { x: -dir0.y, y: dir0.x };
+  for (let i = 0; i < n; i++) {
+    let origin = { x: S.src.x, y: S.src.y }, d = dir0;
+    if (S.fanParallel) {
+      const off = n === 1 ? 0 : (i/(n-1) - .5) * 9;
+      origin = { x: S.src.x + perp.x*off, y: S.src.y + perp.y*off };
+    } else {
+      const off = n === 1 ? 0 : (i/(n-1) - .5) * S.spread;
+      const aa = (S.src.ang + off) * D2R;
+      d = { x: Math.cos(aa), y: Math.sin(aa) };
+    }
+    RUN.paths.push(traceRay(origin, d, undefined, i < 6));
+  }
+  S.measure = clamp(Math.round(S.measure), 1, n);
+}
+function pointAt(path, dist) {
+  const { pts, cum, len } = path;
+  if (len <= 0 || pts.length < 2) return null;
+  const d = ((dist % len) + len) % len;
+  let lo = 1, hi = cum.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < d) lo = m + 1; else hi = m; }
+  const i = lo, t = (d - cum[i-1]) / Math.max(1e-9, cum[i] - cum[i-1]);
+  return { x: pts[i-1].x + (pts[i].x - pts[i-1].x)*t, y: pts[i-1].y + (pts[i].y - pts[i-1].y)*t, seg: i };
+}
+function legOf(path, idx) {
+  for (let i = 0; i < path.legEnd.length; i++) if (idx <= path.legEnd[i]) return i;
+  return path.legEnd.length - 1;
+}
+
+/* ==========================================================
+   ВИД
+   ========================================================== */
+const V = {
+  cv: null, ctx: null, cx: 0, cy: 0, scale: 34, w: 1, h: 1, dpr: 1,
+  off: document.createElement('canvas'),
+  resize() {
+    const box = $('#box');
+    const r = box.getBoundingClientRect();
+    if (r.width < 10 || r.height < 10) return false;
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    if (this.w === r.width && this.h === r.height && this.dpr === d) return false;
+    this.w = r.width; this.h = r.height; this.dpr = d;
+    this.cv.width = Math.round(r.width * d); this.cv.height = Math.round(r.height * d);
+    this.ctx.setTransform(d, 0, 0, d, 0, 0);
+    return true;
+  },
+  sx(x) { return (x - this.cx) * this.scale + this.w / 2; },
+  sy(y) { return -(y - this.cy) * this.scale + this.h / 2; },
+  wx(p) { return (p - this.w / 2) / this.scale + this.cx; },
+  wy(p) { return -(p - this.h / 2) / this.scale + this.cy; },
+  zoomAt(px, py, k) {
+    const bx = this.wx(px), by = this.wy(py);
+    this.scale = clamp(this.scale * k, 2, 400);
+    this.cx += bx - this.wx(px); this.cy += by - this.wy(py);
+  },
+  fit(pts, pad = .28) {
+    if (!pts.length) return;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    pts.forEach(p => { x0 = Math.min(x0,p.x); x1 = Math.max(x1,p.x); y0 = Math.min(y0,p.y); y1 = Math.max(y1,p.y); });
+    const dx = Math.max(x1 - x0, 3), dy = Math.max(y1 - y0, 3);
+    this.cx = (x0 + x1)/2; this.cy = (y0 + y1)/2;
+    this.scale = clamp(Math.min(this.w/(dx*(1+pad*2)), this.h/(dy*(1+pad*2))), 2, 400);
+  },
+  reset() { this.cx = 0; this.cy = 0; this.scale = 34; }
+};
+function fitScene() {
+  const pts = [{ x: S.src.x, y: S.src.y }];
+  S.surfs.forEach(m => { for (let i = 0; i <= 10; i++) pts.push(polyAt(m, i/10)); });
+  V.fit(pts, .26);
+  RUN.dirty = true;
+}
+function drawGrid(c) {
+  const step = niceNum(76 / V.scale);
+  const x0 = V.wx(0), x1 = V.wx(V.w), y0 = V.wy(V.h), y1 = V.wy(0);
+  c.clearRect(0, 0, V.w, V.h);
+  const mi = step / 5;
+  if (mi * V.scale >= 7) {
+    c.strokeStyle = CT.grid; c.lineWidth = 1; c.beginPath();
+    for (let x = Math.ceil(x0/mi)*mi; x < x1; x += mi) { const px = Math.round(V.sx(x)) + .5; c.moveTo(px, 0); c.lineTo(px, V.h); }
+    for (let y = Math.ceil(y0/mi)*mi; y < y1; y += mi) { const py = Math.round(V.sy(y)) + .5; c.moveTo(0, py); c.lineTo(V.w, py); }
+    c.stroke();
+  }
+  c.strokeStyle = CT.grid2; c.lineWidth = 1; c.beginPath();
+  for (let x = Math.ceil(x0/step)*step; x < x1; x += step) { const px = Math.round(V.sx(x)) + .5; c.moveTo(px, 0); c.lineTo(px, V.h); }
+  for (let y = Math.ceil(y0/step)*step; y < y1; y += step) { const py = Math.round(V.sy(y)) + .5; c.moveTo(0, py); c.lineTo(V.w, py); }
+  c.stroke();
+  const ox = V.sx(0), oy = V.sy(0);
+  c.strokeStyle = CT.axis; c.lineWidth = 1.5; c.beginPath();
+  if (oy >= 0 && oy <= V.h) { c.moveTo(0, oy); c.lineTo(V.w, oy); }
+  if (ox >= 0 && ox <= V.w) { c.moveTo(ox, 0); c.lineTo(ox, V.h); }
+  c.stroke();
+  c.font = '500 10px "JetBrains Mono Variable",monospace';
+  c.fillStyle = CT.tick; c.textAlign = 'center'; c.textBaseline = 'top';
+  const ly = clamp(oy + 6, 4, V.h - 15);
+  for (let x = Math.ceil(x0/step)*step; x < x1; x += step) { if (Math.abs(x) < step*1e-6) continue; c.fillText(fmt(x, 4), V.sx(x), ly); }
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  const lx = clamp(ox - 8, 30, V.w - 6);
+  for (let y = Math.ceil(y0/step)*step; y < y1; y += step) { if (Math.abs(y) < step*1e-6) continue; c.fillText(fmt(y, 4), lx, V.sy(y)); }
+}
+function tipBox(c, lines, mx, my, accent) {
+  c.font = '600 11px "JetBrains Mono Variable",monospace';
+  const tw = Math.max(...lines.map(l => c.measureText(l).width));
+  const bw = tw + 18, bh = lines.length * 17 + 12;
+  let tx = mx + 16, ty = my - bh - 10;
+  if (tx + bw > V.w - 8) tx = mx - bw - 16;
+  if (tx < 8) tx = 8;
+  if (ty < 8) ty = my + 18;
+  if (ty + bh > V.h - 8) ty = Math.max(8, V.h - bh - 8);
+  roundRect(c, tx, ty, bw, bh, 9);
+  c.fillStyle = CT.tipBg; c.fill();
+  c.strokeStyle = CT.tipBd; c.lineWidth = 1; c.stroke();
+  c.textAlign = 'left'; c.textBaseline = 'top';
+  lines.forEach((l, i) => { c.fillStyle = i === 0 ? accent : CT.ink; c.fillText(l, tx + 9, ty + 7 + i*17); });
+}
+
+function renderStatic() {
+  const off = V.off;
+  off.width = V.cv.width; off.height = V.cv.height;
+  const c = off.getContext('2d');
+  c.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+  if (S.grid) drawGrid(c); else c.clearRect(0, 0, V.w, V.h);
+  const SX = V.sx(S.src.x), SY = V.sy(S.src.y);
+  const absorbs = [];
+
+  /* диффузное рассеяние */
+  RUN.paths.forEach(path => (path.scatter || []).forEach(sp => {
+    c.save();
+    c.globalAlpha = clamp(sp.energy * 2.4, .06, .5);
+    c.strokeStyle = '#ffb08a';
+    c.lineWidth = Math.max(.7, S.width * .4);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath();
+    sp.pts.forEach((p, i) => { const px = V.sx(p.x), py = V.sy(p.y); i ? c.lineTo(px, py) : c.moveTo(px, py); });
+    c.stroke(); c.restore();
+  }));
+
+  /* базовая прямая */
+  if (S.guide && S.bendMode !== 'straight') {
+    const a = S.src.ang * D2R, d = { x: Math.cos(a), y: Math.sin(a) };
+    const e = boxExit(S.src, d, 60);
+    c.save();
+    c.setLineDash([7, 6]); c.lineWidth = 1.2; c.strokeStyle = hexA('#c46bff', .55);
+    c.beginPath(); c.moveTo(SX, SY); c.lineTo(V.sx(e.x), V.sy(e.y)); c.stroke();
+    c.restore();
+  }
+
+  /* лучи */
+  RUN.paths.forEach((path, idx) => {
+    const primary = idx === S.measure - 1;
+    const alpha = primary ? 1 : .46;
+    let start = 0;
+    for (let li = 0; li < path.legEnd.length; li++) {
+      const end = path.legEnd[li];
+      if (end <= start) { start = end; continue; }
+      const col = li === 0 ? S.beam : S.bounce;
+      const pw = S.fade ? Math.pow(S.refl, li) : 1;
+      c.save();
+      c.globalAlpha = alpha * clamp(pw, .12, 1);
+      c.strokeStyle = col;
+      c.lineWidth = S.width * (primary ? 1 : .62);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.shadowColor = hexA(col, .85);
+      c.shadowBlur = S.glow * (primary ? 1 : .5);
+      c.beginPath();
+      for (let i = start; i <= end; i++) {
+        const px = V.sx(path.pts[i].x), py = V.sy(path.pts[i].y);
+        i === start ? c.moveTo(px, py) : c.lineTo(px, py);
+      }
+      c.stroke(); c.restore();
+      if (S.arrows && end - start >= 1) {
+        const mid = Math.floor((start + end) / 2);
+        const a = path.pts[Math.max(start, mid-1)], b = path.pts[Math.min(end, mid+1)];
+        const ax = V.sx(a.x), ay = V.sy(a.y), bx = V.sx(b.x), by = V.sy(b.y);
+        if (Math.hypot(bx-ax, by-ay) > 12) {
+          c.save();
+          c.globalAlpha = alpha * clamp(pw, .2, 1);
+          c.translate((ax+bx)/2, (ay+by)/2); c.rotate(Math.atan2(by-ay, bx-ax));
+          c.fillStyle = col;
+          c.beginPath(); c.moveTo(6, 0); c.lineTo(-5, 3.6); c.lineTo(-5, -3.6); c.closePath(); c.fill();
+          c.restore();
+        }
+      }
+      start = end;
+    }
+    if (path.blocked) absorbs.push({ b: path.blocked, primary });
+  });
+
+  /* поверхности */
+  S.surfs.forEach(m => {
+    const poly = ensurePoly(m);
+    const sel = m.id === S.sel, wall = m.type === 'wall';
+    const path = new Path2D();
+    poly.pts.forEach((p, i) => { const px = V.sx(p.x), py = V.sy(p.y); i ? path.lineTo(px, py) : path.moveTo(px, py); });
+    c.save();
+    if (!m.on) c.globalAlpha = .3;
+    c.lineCap = wall ? 'butt' : 'round';
+    c.lineWidth = wall ? (sel ? 14 : 12) : (sel ? 9 : 7);
+    c.strokeStyle = hexA(m.color, wall ? .22 : .28);
+    c.stroke(path);
+    const A = poly.pts[0], B = poly.pts[poly.pts.length-1];
+    c.lineWidth = wall ? (sel ? 10.5 : 9) : (sel ? 4.2 : 3.2);
+    if (wall) c.strokeStyle = shade(m.color, -.16);
+    else {
+      const g = c.createLinearGradient(V.sx(A.x), V.sy(A.y), V.sx(B.x), V.sy(B.y));
+      g.addColorStop(0, shade(m.color, -.28));
+      g.addColorStop(.5, shade(m.color, sel ? .55 : .32));
+      g.addColorStop(1, shade(m.color, -.28));
+      c.strokeStyle = g;
+    }
+    if (sel) { c.shadowColor = hexA(wall ? '#ff6a35' : m.color, .85); c.shadowBlur = 18; }
+    c.stroke(path);
+    c.shadowBlur = 0;
+
+    /* фактура */
+    const n = poly.pts.length;
+    const ticks = wall ? Math.max(8, Math.min(60, Math.round(n / 2))) : Math.min(26, n - 1);
+    c.lineWidth = wall ? 1.5 : 1.1;
+    c.strokeStyle = wall ? shade(m.color, -.44) : hexA(m.color, .45);
+    c.beginPath();
+    for (let i = 0; i <= ticks; i++) {
+      const t = i / ticks;
+      const p = polyAt(m, t), p2 = polyAt(m, clamp(t + .006, 0, 1));
+      const dir = norm({ x: p2.x - p.x, y: p2.y - p.y });
+      const nn = { x: -dir.y, y: dir.x };
+      if (wall) {
+        const a1 = { x: V.sx(p.x + nn.x*.24), y: V.sy(p.y + nn.y*.24) };
+        const a2 = { x: V.sx(p.x - nn.x*.24), y: V.sy(p.y - nn.y*.24) };
+        c.moveTo(a1.x, a1.y); c.lineTo(a2.x, a2.y);
+      } else {
+        const s1 = { x: V.sx(p.x), y: V.sy(p.y) };
+        const s2 = { x: V.sx(p.x - nn.x*.34 - dir.x*.16), y: V.sy(p.y - nn.y*.34 - dir.y*.16) };
+        c.moveTo(s1.x, s1.y); c.lineTo(s2.x, s2.y);
+      }
+    }
+    c.stroke();
+
+    if (sel) {
+      if (m.form === 'spline') {
+        if (S.nodes) {
+          c.setLineDash([3, 4]); c.lineWidth = 1; c.strokeStyle = hexA('#c46bff', .6);
+          c.beginPath();
+          m.pts.forEach((p, i) => { const px = V.sx(p.x), py = V.sy(p.y); i ? c.lineTo(px, py) : c.moveTo(px, py); });
+          c.stroke(); c.setLineDash([]);
+          m.pts.forEach((p, i) => {
+            const px = V.sx(p.x), py = V.sy(p.y);
+            c.beginPath(); c.arc(px, py, 6.5, 0, TAU);
+            c.fillStyle = '#c46bff'; c.fill();
+            c.lineWidth = 2.2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke();
+            c.font = '700 9px "JetBrains Mono Variable",monospace';
+            c.fillStyle = '#120420'; c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.fillText(String(i+1), px, py + .5);
+          });
+        }
+      } else {
+        [A, B].forEach(p => {
+          c.beginPath(); c.arc(V.sx(p.x), V.sy(p.y), 6, 0, TAU);
+          c.fillStyle = '#fff'; c.fill();
+          c.lineWidth = 2.4; c.strokeStyle = wall ? '#ff6a35' : m.color; c.stroke();
+        });
+      }
+    }
+    const mid = polyAt(m, .5);
+    c.font = '700 11px "JetBrains Mono Variable",monospace';
+    c.fillStyle = wall ? '#ffb08a' : CT.label;
+    c.textAlign = 'center'; c.textBaseline = 'bottom';
+    c.fillText(surfLabel(m) + (m.on ? '' : ' · выкл'), V.sx(mid.x), V.sy(mid.y) - (wall ? 17 : 13));
+    c.restore();
+  });
+
+  /* пятна поглощения */
+  if (S.spots) absorbs.forEach(({ b, primary }) => {
+    const px = V.sx(b.p.x), py = V.sy(b.p.y);
+    const e = clamp(b.energy, .05, 1), rad = 10 + 26*e*(primary ? 1 : .7);
+    c.save();
+    const g = c.createRadialGradient(px, py, 1, px, py, rad);
+    g.addColorStop(0, hexA('#ff6a35', .85*e + .15));
+    g.addColorStop(.45, hexA('#ff6a35', .28*e));
+    g.addColorStop(1, hexA('#ff6a35', 0));
+    c.fillStyle = g; c.beginPath(); c.arc(px, py, rad, 0, TAU); c.fill();
+    c.beginPath(); c.arc(px, py, primary ? 4.6 : 3.2, 0, TAU);
+    c.fillStyle = '#ff6a35'; c.fill();
+    c.lineWidth = 1.6; c.strokeStyle = 'rgba(255,255,255,.75)'; c.stroke();
+    if (primary) {
+      c.font = '700 10px "JetBrains Mono Variable",monospace';
+      c.fillStyle = '#ff9c6e'; c.textAlign = 'center'; c.textBaseline = 'top';
+      c.fillText('поглощено ' + fmt(b.absorbed*100, 0) + '%', px, py + rad*.55 + 4);
+    }
+    c.restore();
+  });
+
+  /* нормали и углы */
+  const mp = RUN.paths[S.measure - 1];
+  if (mp) mp.hits.forEach((h, i) => {
+    const px = V.sx(h.p.x), py = V.sy(h.p.y), nl = 1.5 * V.scale;
+    if (S.normals) {
+      c.save();
+      c.setLineDash([5, 4]); c.lineWidth = 1.4; c.strokeStyle = '#ff4fa3';
+      c.beginPath();
+      c.moveTo(px - h.n.x*nl, py + h.n.y*nl);
+      c.lineTo(px + h.n.x*nl, py - h.n.y*nl);
+      c.stroke(); c.restore();
+    }
+    if (S.angles) {
+      const aN = Math.atan2(-h.n.y, h.n.x);
+      const aI = Math.atan2(-h.inDir.y, -h.inDir.x);
+      const rad = 26 + i*2;
+      const arc = (from, to, col) => {
+        let d = to - from;
+        while (d > Math.PI) d -= TAU;
+        while (d < -Math.PI) d += TAU;
+        c.beginPath(); c.arc(px, py, rad, from, from + d, d < 0);
+        c.lineWidth = 2.4; c.strokeStyle = col; c.stroke();
+        return from + d/2;
+      };
+      c.save();
+      const mi = arc(aN, aI, '#ffcf5c');
+      c.font = '700 10px "JetBrains Mono Variable",monospace';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#ffcf5c';
+      c.fillText('∠i ' + fmt(h.inc, 1) + '°', px + Math.cos(mi)*(rad+20), py + Math.sin(mi)*(rad+20));
+      if (!h.wall) {
+        const mr = arc(aN, Math.atan2(h.outDir.y, -h.outDir.x), '#25d9f0');
+        c.fillStyle = '#25d9f0';
+        c.fillText('∠r ' + fmt(h.ref, 1) + '°', px + Math.cos(mr)*(rad+20), py + Math.sin(mr)*(rad+20));
+      }
+      c.restore();
+    }
+    if (!h.wall) {
+      c.beginPath(); c.arc(px, py, 4.2, 0, TAU);
+      c.fillStyle = '#fff'; c.fill();
+      c.lineWidth = 2; c.strokeStyle = S.bounce; c.stroke();
+    }
+  });
+
+  /* источник */
+  c.save();
+  const gg = c.createRadialGradient(SX, SY, 1, SX, SY, 28);
+  gg.addColorStop(0, hexA(S.beam, .95));
+  gg.addColorStop(1, hexA(S.beam, 0));
+  c.fillStyle = gg; c.beginPath(); c.arc(SX, SY, 28, 0, TAU); c.fill();
+  c.beginPath(); c.arc(SX, SY, 8, 0, TAU);
+  c.fillStyle = S.beam; c.fill();
+  c.lineWidth = 2.4; c.strokeStyle = 'rgba(255,255,255,.92)'; c.stroke();
+  const ha = S.src.ang * D2R;
+  const hx = SX + Math.cos(ha)*48, hy = SY - Math.sin(ha)*48;
+  c.setLineDash([4, 4]); c.lineWidth = 1.4; c.strokeStyle = hexA(S.beam, .8);
+  c.beginPath(); c.moveTo(SX, SY); c.lineTo(hx, hy); c.stroke(); c.setLineDash([]);
+  c.beginPath(); c.arc(hx, hy, 6.5, 0, TAU);
+  c.fillStyle = '#fff'; c.fill();
+  c.lineWidth = 2.4; c.strokeStyle = S.beam; c.stroke();
+  c.font = '700 11px "JetBrains Mono Variable",monospace';
+  c.fillStyle = CT.ink; c.textAlign = 'center'; c.textBaseline = 'bottom';
+  c.fillText('ИСТОЧНИК ' + fmt(S.src.ang, 0) + '°', SX, SY - 17);
+  c.restore();
+}
+
+function drawFrame() {
+  V.resize();
+  if (RUN.dirty) { traceAll(); renderStatic(); RUN.dirty = false; renderMetrics(); }
+  const c = V.ctx;
+  c.clearRect(0, 0, V.w, V.h);
+  c.drawImage(V.off, 0, 0, V.w, V.h);
+
+  if (S.photons && S.speed > 0) {
+    RUN.paths.forEach((path, idx) => {
+      if (path.len <= 0) return;
+      const primary = idx === S.measure - 1, count = primary ? 3 : 2;
+      for (let k = 0; k < count; k++) {
+        const dist = S.phase*9 + k*path.len/count + idx*1.7;
+        const p = pointAt(path, dist);
+        if (!p) continue;
+        const li = legOf(path, p.seg);
+        const col = li === 0 ? S.beam : S.bounce;
+        const pw = S.fade ? Math.pow(S.refl, li) : 1;
+        c.save();
+        c.globalAlpha = (primary ? 1 : .55) * clamp(pw, .15, 1);
+        c.shadowColor = col; c.shadowBlur = 16;
+        c.beginPath(); c.arc(V.sx(p.x), V.sy(p.y), primary ? 3.6 : 2.4, 0, TAU);
+        c.fillStyle = '#fff'; c.fill();
+        c.restore();
+      }
+    });
+  }
+
+  if (RUN.hover) {
+    const h = RUN.hover, hit = h.hit;
+    const lines = hit.wall
+      ? ['Стена ' + surfLabel(hit.s) + ' · поглощение',
+         '∠ падения = ' + fmt(hit.inc, 3) + '°',
+         'Отражения нет — поверхность глухая',
+         'Поглощено: ' + fmt(hit.power*(1-hit.s.albedo)*100, 1) + ' %',
+         'Рассеяно: ' + fmt(hit.power*hit.s.albedo*100, 1) + ' %',
+         'Точка: (' + fmt(hit.p.x, 2) + ', ' + fmt(hit.p.y, 2) + ')']
+      : ['Отражение №' + (h.i+1) + ' · зеркало ' + surfLabel(hit.s),
+         '∠ падения  = ' + fmt(hit.inc, 3) + '°',
+         '∠ отражения = ' + fmt(hit.ref, 3) + '°',
+         'Точка: (' + fmt(hit.p.x, 2) + ', ' + fmt(hit.p.y, 2) + ')',
+         'Энергия: ' + fmt(hit.power*100, 1) + ' %'];
+    tipBox(c, lines, h.sx, h.sy, hit.wall ? '#ff6a35' : '#ffcf5c');
+  }
+  if (S.tool === 'add') {
+    c.save();
+    c.font = '650 12px "Inter Variable",sans-serif';
+    c.fillStyle = S.place === 'wall' ? '#ffb08a' : hexA(S.beam, .95);
+    c.textAlign = 'left'; c.textBaseline = 'top';
+    c.fillText('Кликните по полю — установить ' + (S.place === 'wall' ? 'глухую стену' : 'зеркало'), 14, V.h - 44);
+    c.restore();
+  }
+}
+
+/* ==========================================================
+   ПАНЕЛИ И МЕТРИКИ
+   ========================================================== */
+const CTL_SOURCE = [
+  { k:'rays', min:1, max:25, step:1, l:'Количество лучей', d:0 },
+  { k:'spread', min:0, max:180, step:1, l:'Раскрытие веера, °', d:0 },
+  { k:'ang', min:0, max:360, step:1, l:'Направление, °', d:0, src:true }
+];
+const CTL_BEND = [
+  { k:'bend', min:-1.2, max:1.2, step:.01, l:'Кривизна κ, 1/ед.', d:2, tone:'violet' },
+  { k:'waveAmp', min:0, max:70, step:1, l:'Амплитуда волны, °', d:0, tone:'violet' },
+  { k:'waveLen', min:1, max:16, step:.1, l:'Длина волны, ед.', d:1, tone:'violet' }
+];
+const CTL_SURF = [
+  { k:'len', min:1, max:34, step:.1, l:'Длина', d:1, hideSpline:true },
+  { k:'ang', min:0, max:360, step:1, l:'Поворот, °', d:0, hideSpline:true },
+  { k:'curve', min:-.9, max:.9, step:.01, l:'Кривизна (вогнутая / выпуклая)', d:2, tone:'violet', arcOnly:true },
+  { k:'albedo', min:0, max:.9, step:.01, l:'Матовое рассеяние стены', d:2, tone:'warm', wallOnly:true }
+];
+const CTL_TRACE = [
+  { k:'bounces', min:1, max:24, step:1, l:'Максимум отражений', d:0 },
+  { k:'refl', min:.3, max:1, step:.01, l:'Коэффициент отражения зеркала', d:2 },
+  { k:'scatter', min:0, max:6, step:1, l:'Диффузных лучей от стены', d:0, tone:'warm' },
+  { k:'measure', min:1, max:25, step:1, l:'Луч для измерений №', d:0 },
+  { k:'width', min:.6, max:6, step:.1, l:'Толщина луча', d:1 },
+  { k:'glow', min:0, max:30, step:1, l:'Свечение', d:0 },
+  { k:'speed', min:0, max:4, step:.05, l:'Скорость фотонов', d:2 }
+];
+const TG_BEND = [['bendAfter','Гнуть луч и после отражения'], ['guide','Пунктир: базовая прямая']];
+const TG_VIEW = [
+  ['normals','Нормали к поверхности'], ['angles','Дуги углов ∠i и ∠r'], ['spots','Пятна поглощения'],
+  ['nodes','Узлы кривой стены'], ['photons','Бегущие фотоны'], ['grid','Координатная сетка'],
+  ['arrows','Стрелки направления'], ['fade','Затухание при отражении']
+];
+
+function buildSliders(host, list, attr, onInput) {
+  host.innerHTML = list.map(p =>
+    '<div class="pf' + (p.tone ? ' ' + p.tone : '') + '" data-pf="' + attr + '-' + p.k + '">' +
+    '<div class="ph"><span>' + p.l + '</span><b data-v="' + attr + '-' + p.k + '">0</b></div>' +
+    '<input type="range" data-' + attr + '="' + p.k + '" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '" value="0"></div>').join('');
+  list.forEach(p => {
+    const el = $('[data-' + attr + '="' + p.k + '"]', host);
+    el.addEventListener('input', () => onInput(p.k, +el.value, p));
+  });
+}
+function buildToggles(host, list, attr, onChange) {
+  host.innerHTML = list.map(t =>
+    '<label class="check"><input type="checkbox" data-' + attr + '="' + t[0] + '"><span>' + t[1] + '</span></label>').join('');
+  list.forEach(t => {
+    const el = $('[data-' + attr + '="' + t[0] + '"]', host);
+    el.addEventListener('change', () => onChange(t[0], el.checked));
+  });
+}
+function syncUI() {
+  const m = selSurf();
+  CTL_SOURCE.forEach(p => {
+    const v = p.src ? S.src[p.k] : S[p.k];
+    const r = $('#ctlSource [data-cs="' + p.k + '"]');
+    if (r && document.activeElement !== r) r.value = v;
+    const b = $('#ctlSource [data-v="cs-' + p.k + '"]'); if (b) b.textContent = fmt(v, p.d);
+  });
+  CTL_BEND.forEach(p => {
+    const r = $('#ctlBend [data-cb="' + p.k + '"]');
+    if (r && document.activeElement !== r) r.value = S[p.k];
+    const b = $('#ctlBend [data-v="cb-' + p.k + '"]'); if (b) b.textContent = fmt(S[p.k], p.d);
+    const f = $('#ctlBend [data-pf="cb-' + p.k + '"]');
+    if (f) {
+      const active = S.bendMode === 'wave' ? p.k !== 'bend' : (S.bendMode !== 'straight' && p.k === 'bend');
+      f.classList.toggle('dim', !active);
+    }
+  });
+  CTL_TRACE.forEach(p => {
+    const r = $('#ctlTrace [data-ct="' + p.k + '"]');
+    if (r && document.activeElement !== r) r.value = S[p.k];
+    const b = $('#ctlTrace [data-v="ct-' + p.k + '"]'); if (b) b.textContent = fmt(S[p.k], p.d);
+  });
+  const mr = $('#ctlTrace [data-ct="measure"]');
+  if (mr) mr.max = Math.max(1, Math.round(S.rays));
+  CTL_SURF.forEach(p => {
+    const r = $('#ctlSurf [data-cf="' + p.k + '"]');
+    const b = $('#ctlSurf [data-v="cf-' + p.k + '"]');
+    const f = $('#ctlSurf [data-pf="cf-' + p.k + '"]');
+    if (f) {
+      let show = true;
+      if (p.hideSpline) show = !!m && m.form !== 'spline';
+      if (p.arcOnly) show = !!m && m.form === 'arc';
+      if (p.wallOnly) show = !!m && m.type === 'wall';
+      f.style.display = show ? '' : 'none';
+    }
+    if (m) {
+      if (r && document.activeElement !== r) r.value = m[p.k];
+      if (b) b.textContent = fmt(m[p.k], p.d);
+    } else { if (r) r.value = 0; if (b) b.textContent = '—'; }
+  });
+  $('#srcX').value = fmt(S.src.x, 2);
+  $('#srcY').value = fmt(S.src.y, 2);
+  $('#colBeam').value = S.beam; $('#swBeam').style.background = S.beam;
+  $('#colBounce').value = S.bounce; $('#swBounce').style.background = S.bounce;
+  $('#tagRays').textContent = 'лучей · ' + Math.round(S.rays);
+  $('#tagBend').textContent = BEND_NAME[S.bendMode];
+  $('#hudRays').textContent = Math.round(S.rays);
+  $('#hudBend').textContent = BEND_NAME[S.bendMode];
+  $('#sceneName').textContent = S.sceneName;
+  $$('#bendModes .segbtn').forEach(b => b.classList.toggle('on', b.dataset.bend === S.bendMode));
+  TG_BEND.forEach(t => { const el = $('#tgBend [data-tb="' + t[0] + '"]'); if (el) el.checked = !!S[t[0]]; });
+  TG_VIEW.forEach(t => { const el = $('#tgView [data-tv="' + t[0] + '"]'); if (el) el.checked = !!S[t[0]]; });
+
+  const spline = !!m && m.form === 'spline';
+  $('#splineTools').style.display = spline ? '' : 'none';
+  if (spline) $('#spCount').textContent = 'узлов · ' + m.pts.length;
+  $$('#surfTypes .segbtn').forEach(b => b.classList.toggle('on', !!m && b.dataset.type === m.type));
+  $$('#surfForms .segbtn').forEach(b => b.classList.toggle('on', !!m && b.dataset.form === m.form));
+  if (m) {
+    $('#colSurf').value = m.color; $('#swSurf').style.background = m.color;
+    const tag = $('#tagSurf');
+    tag.textContent = surfLabel(m);
+    tag.classList.toggle('wall', m.type === 'wall');
+    $('#surfKind').textContent = (m.type === 'wall' ? 'стена · ' : 'зеркало · ') + FORM_NAME[m.form] +
+      (m.form === 'arc' ? (m.curve > .005 ? ' (вогнутая)' : m.curve < -.005 ? ' (выпуклая)' : '') : '');
+  } else { $('#tagSurf').textContent = '—'; $('#surfKind').textContent = 'нет поверхности'; }
+
+  $('#toolSel').classList.toggle('cyan', S.tool === 'select');
+  $('#toolMirror').classList.toggle('beam', S.tool === 'add' && S.place === 'mirror');
+  $('#toolWall').classList.toggle('warm', S.tool === 'add' && S.place === 'wall');
+
+  $('#hudTL').innerHTML =
+    '<span>' + S.sceneName + '</span>' +
+    '<span style="color:var(--bend)">луч: ' + BEND_NAME[S.bendMode] + '</span>' +
+    '<span style="color:var(--mute)">измеряется №' + S.measure + '</span>';
+  $('#legend').innerHTML =
+    '<span><b style="color:' + S.beam + '">━</b> падающий</span>' +
+    '<span><b style="color:' + S.bounce + '">━</b> отражённый</span>' +
+    (S.bendMode !== 'straight' ? '<span><b style="color:var(--bend)">┅</b> базовая прямая</span>' : '') +
+    '<span><b style="color:var(--mirror)">▬</b> зеркало</span>' +
+    '<span><b style="color:var(--wall)">▬</b> стена</span>' +
+    '<span><b style="color:var(--ember)">●</b> поглощение</span>';
+  $('#hint').textContent = S.tool === 'add'
+    ? 'Режим установки: кликните по полю · Esc — вернуться к курсору'
+    : (spline ? 'Тяните фиолетовые узлы кривой · тело поверхности тянется целиком · колесо — масштаб'
+              : 'Тяните источник и поверхности · концы меняют поворот и длину · колесо — масштаб');
+}
+function renderList() {
+  const ul = $('#surfList');
+  if (!S.surfs.length) { ul.innerHTML = '<div class="empty">Поверхностей нет. Добавьте зеркало или стену — луч полетит свободно.</div>'; return; }
+  ul.innerHTML = S.surfs.map(m => {
+    const wall = m.type === 'wall';
+    return '<li data-id="' + m.id + '" class="' + (m.id === S.sel ? 'sel' + (wall ? ' warm' : '') : '') + (m.on ? '' : ' off') + '">' +
+      '<label class="sw" style="background:' + m.color + '"><input type="color" data-clr="' + m.id + '" value="' + m.color + '"></label>' +
+      '<span class="nm" style="' + (wall ? 'color:var(--ember)' : '') + '">' + surfLabel(m) + '</span>' +
+      '<span class="cd">' + (wall ? 'стена' : 'зеркало') + ' · ' + FORM_NAME[m.form] +
+      (m.form === 'spline' ? ' · ' + m.pts.length + ' узл.' : ' · L ' + fmt(m.len,1)) +
+      (wall ? ' · α ' + fmt(m.albedo,2) : '') + '</span>' +
+      '<button type="button" class="xb" data-vis="' + m.id + '" title="Включить / выключить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>' +
+      '<button type="button" class="xb" data-del="' + m.id + '" title="Удалить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>';
+  }).join('');
+}
+function renderMetrics() {
+  const path = RUN.paths[S.measure - 1];
+  const el = $('#metrics'), tbl = $('#hitTable');
+  if (!path) { el.innerHTML = '<div class="empty">Нет лучей.</div>'; tbl.innerHTML = ''; return; }
+  const hits = path.hits;
+  let maxErr = 0, totalHits = 0, totalAbs = 0;
+  RUN.paths.forEach(p => {
+    totalHits += p.hits.filter(h => !h.wall).length;
+    if (p.blocked) totalAbs++;
+  });
+  hits.forEach(h => { if (!h.wall) maxErr = Math.max(maxErr, Math.abs(h.inc - h.ref)); });
+  const rows = [];
+  rows.push(['Форма луча', BEND_NAME[S.bendMode], 'vio']);
+  if (S.bendMode === 'arc' && Math.abs(S.bend) > .0015) rows.push(['Радиус кривизны R = 1/κ', fmt(Math.abs(1/S.bend), 3), 'vio']);
+  if (S.bendMode === 'mirage' && Math.abs(S.bend) > .0015) rows.push(['κ у земли / вверху', fmt(S.bend*1.3, 2) + ' / ' + fmt(S.bend*-.3, 2), 'vio']);
+  if (S.bendMode === 'wave') rows.push(['Волна: A / λ', fmt(S.waveAmp,0) + '° / ' + fmt(S.waveLen,1), 'vio']);
+  rows.push(['Отражений от зеркал', String(hits.filter(h => !h.wall).length), 'hl']);
+  if (hits[0]) {
+    rows.push(['Первый угол падения', fmt(hits[0].inc, 3) + '°', 'hl']);
+    if (!hits[0].wall) rows.push(['Первый угол отражения', fmt(hits[0].ref, 3) + '°', 'hl']);
+  }
+  rows.push(['Длина пути луча', fmt(path.len, 3)]);
+  rows.push(['Отклонение направления', fmt(path.dev, 2) + '°']);
+  if (path.blocked) {
+    rows.push(['Луч остановлен стеной', surfLabel(path.blocked.s), 'hot']);
+    rows.push(['Поглощено стеной', fmt(path.blocked.absorbed*100, 1) + ' %', 'hot']);
+    rows.push(['Рассеяно матово', fmt(path.blocked.scattered*100, 1) + ' %', 'hot']);
+    rows.push(['Угол падения на стену', fmt(path.blocked.inc, 2) + '°']);
+  } else {
+    rows.push(['Луч уходит за сцену', 'энергия ' + fmt(path.power*100, 1) + ' %']);
+  }
+  rows.push(['Погашено стенами (всего)', totalAbs + ' из ' + RUN.paths.length]);
+  rows.push(['Ошибка |∠i − ∠r|', fmt(maxErr, 6) + '°', 'ok']);
+  el.innerHTML = rows.map(r =>
+    '<div class="m' + (r[2] ? ' ' + r[2] : '') + '"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>').join('');
+
+  if (!hits.length) tbl.innerHTML = '<tbody><tr><td style="text-align:left;color:var(--faint)">Луч не встречает поверхностей.</td></tr></tbody>';
+  else {
+    let th = '<thead><tr><th>№</th><th>Поверхность</th><th>∠ падения</th><th>∠ отражения</th></tr></thead><tbody>';
+    hits.forEach((h, i) => {
+      th += '<tr><td>' + (i+1) + '</td><td class="' + (h.wall ? 'w' : '') + '">' + surfLabel(h.s) + (h.wall ? ' · стена' : '') +
+        '</td><td class="i">' + fmt(h.inc,2) + '°</td><td class="' + (h.wall ? 'w' : 'r') + '">' + (h.wall ? 'нет' : fmt(h.ref,2) + '°') + '</td></tr>';
+    });
+    tbl.innerHTML = th + '</tbody>';
+  }
+  $('#hudHits').textContent = totalHits;
+  $('#hudAbs').textContent = totalAbs;
+  $('#stHits').textContent = totalHits;
+  $('#stAbs').textContent = totalAbs;
+  $('#stAbsOf').textContent = ' / ' + RUN.paths.length;
+  $('#stLen').textContent = fmt(path.len, 1);
+  $('#stDev').textContent = fmt(path.dev, 1);
+  $('#stErr').textContent = fmt(maxErr, 4);
+}
+function touch() { RUN.dirty = true; syncUI(); renderList(); saveLocal(); }
+
+/* ==========================================================
+   СЦЕНЫ
+   ========================================================== */
+function ringWalls(R, count, type, albedo) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const a = i * TAU / count;
+    const chord = 2 * R * Math.sin(Math.PI / count) * 1.06;
+    out.push(makeSurf(type, {
+      x: Math.cos(a)*R, y: Math.sin(a)*R, len: chord,
+      ang: (a*R2D + 90) % 360, form: 'arc', curve: .34, albedo
+    }));
+  }
+  return out;
+}
+const PRESETS = {
+  'Зеркала и кривые стены': () => {
+    S.src = { x:-10.5, y:-3.5, ang:12 };
+    S.rays = 5; S.spread = 14; S.bounces = 9; S.refl = .93; S.scatter = 3;
+    S.bendMode = 'arc'; S.bend = .16; S.fanParallel = false;
+    S.surfs = [
+      makeSurf('mirror', { x:3, y:-4.5, len:9, ang:30 }),
+      makeSurf('mirror', { x:8.5, y:4, len:8, ang:120 }),
+      makeSurf('wall', { x:0, y:8, len:28, ang:0, form:'arc', curve:-.3 }),
+      makeSurf('wall', { x:12.5, y:0, len:18, ang:90, form:'arc', curve:.32 }),
+      makeSurf('wall', { x:0, y:-8, len:28, ang:0 })
+    ];
+  },
+  'Круглая комната': () => {
+    S.src = { x:-2, y:-1, ang:28 };
+    S.rays = 12; S.spread = 150; S.bounces = 14; S.refl = .95; S.scatter = 3;
+    S.bendMode = 'straight'; S.bend = .2; S.fanParallel = false;
+    S.surfs = ringWalls(9, 8, 'wall', .45);
+    S.surfs.push(makeSurf('mirror', { x:0, y:0, len:6, ang:35, form:'arc', curve:-.4 }));
+  },
+  'Вогнутая стена': () => {
+    S.src = { x:-11, y:0, ang:0 };
+    S.rays = 11; S.spread = 34; S.bounces = 5; S.refl = .92; S.scatter = 4;
+    S.bendMode = 'straight'; S.fanParallel = false;
+    S.surfs = [
+      makeSurf('wall', { x:8, y:0, len:20, ang:90, form:'arc', curve:.72, albedo:.5 }),
+      makeSurf('wall', { x:0, y:9, len:26, ang:0 }),
+      makeSurf('wall', { x:0, y:-9, len:26, ang:0 }),
+      makeSurf('mirror', { x:-4, y:-6.5, len:8, ang:14, form:'arc', curve:-.3 })
+    ];
+  },
+  'Волнистая стена': () => {
+    S.src = { x:-12, y:-4, ang:14 };
+    S.rays = 8; S.spread = 26; S.bounces = 8; S.refl = .94; S.scatter = 3;
+    S.bendMode = 'straight'; S.fanParallel = false;
+    const wall = makeSurf('wall', { x:6, y:0, ang:90, len:20, form:'spline', albedo:.42 });
+    wall.pts = [0,1,2,3,4,5].map(i => ({ x: 6 + Math.sin(i*1.25)*3.2, y: -9 + i*3.6 }));
+    S.surfs = [
+      wall,
+      makeSurf('mirror', { x:-3, y:7.5, len:16, ang:0, form:'arc', curve:.28 }),
+      makeSurf('wall', { x:0, y:-9, len:28, ang:0 }),
+      makeSurf('wall', { x:-13.5, y:0, len:18, ang:90 })
+    ];
+  },
+  'Спираль': () => {
+    S.src = { x:-11, y:0, ang:0 };
+    S.rays = 6; S.spread = 16; S.bounces = 12; S.refl = .95; S.scatter = 2;
+    S.bendMode = 'arc'; S.bend = .12; S.fanParallel = false;
+    const sp = makeSurf('wall', { form:'spline', albedo:.35 });
+    sp.pts = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i * .78, r = 2 + i * 1.05;
+      sp.pts.push({ x: 2 + Math.cos(a)*r, y: Math.sin(a)*r });
+    }
+    S.surfs = [sp, makeSurf('mirror', { x:-6, y:-7, len:9, ang:22 })];
+  },
+  'Арка над зеркалами': () => {
+    S.src = { x:-9, y:-5, ang:26 };
+    S.rays = 7; S.spread = 22; S.bounces = 12; S.refl = .95; S.scatter = 3;
+    S.bendMode = 'straight'; S.fanParallel = false;
+    S.surfs = [
+      makeSurf('wall', { x:0, y:2, len:24, ang:0, form:'arc', curve:-.62, albedo:.4 }),
+      makeSurf('mirror', { x:-5, y:-6, len:10, ang:12 }),
+      makeSurf('mirror', { x:6, y:-6, len:10, ang:168 }),
+      makeSurf('wall', { x:0, y:-9, len:28, ang:0 })
+    ];
+  },
+  'Мираж над землёй': () => {
+    S.src = { x:-12, y:-4.5, ang:6 };
+    S.rays = 8; S.spread = 11; S.bounces = 4; S.refl = .9; S.scatter = 3;
+    S.bendMode = 'mirage'; S.bend = .3; S.fanParallel = false;
+    S.surfs = [
+      makeSurf('wall', { x:0, y:-7.5, len:32, ang:0, albedo:.5 }),
+      makeSurf('wall', { x:13.5, y:0, len:17, ang:90, form:'arc', curve:.3 }),
+      makeSurf('mirror', { x:-2, y:6.5, len:12, ang:0, form:'arc', curve:.25 })
+    ];
+  },
+  'Волновой луч': () => {
+    S.src = { x:-12, y:0, ang:0 };
+    S.rays = 3; S.spread = 10; S.bounces = 5; S.refl = .95; S.scatter = 2;
+    S.bendMode = 'wave'; S.waveAmp = 32; S.waveLen = 5.5; S.fanParallel = false;
+    S.surfs = [
+      makeSurf('mirror', { x:9.5, y:0, len:15, ang:90, form:'arc', curve:-.34 }),
+      makeSurf('wall', { x:0, y:7.8, len:28, ang:0 }),
+      makeSurf('wall', { x:0, y:-7.8, len:28, ang:0 })
+    ];
+  },
+  'Вогнутое зеркало': () => {
+    S.src = { x:-11, y:0, ang:0 };
+    S.rays = 7; S.spread = 0; S.bounces = 4; S.refl = 1; S.scatter = 2;
+    S.bendMode = 'straight'; S.fanParallel = true;
+    S.surfs = [
+      makeSurf('mirror', { x:7, y:0, len:15, ang:90, form:'arc', curve:-.75 }),
+      makeSurf('wall', { x:-13.5, y:0, len:19, ang:90 })
+    ];
+  },
+  'Перископ': () => {
+    S.src = { x:-9, y:-4, ang:0 };
+    S.rays = 3; S.spread = 6; S.bounces = 6; S.scatter = 2;
+    S.bendMode = 'straight'; S.fanParallel = false;
+    S.surfs = [
+      makeSurf('mirror', { x:4, y:-4, len:6, ang:45 }),
+      makeSurf('mirror', { x:4, y:5, len:6, ang:45 }),
+      makeSurf('wall', { x:11.5, y:5, len:11, ang:90, form:'arc', curve:.3 })
+    ];
+  },
+  'Уголковый отражатель': () => {
+    S.src = { x:-8, y:4, ang:-22 };
+    S.rays = 4; S.spread = 14; S.bounces = 6; S.scatter = 2;
+    S.bendMode = 'straight'; S.fanParallel = false;
+    S.surfs = [
+      makeSurf('mirror', { x:4, y:-3, len:11, ang:0 }),
+      makeSurf('mirror', { x:9.5, y:2.5, len:11, ang:90 }),
+      makeSurf('wall', { x:-12.5, y:0, len:17, ang:90 })
+    ];
+  },
+  'Калейдоскоп': () => {
+    S.src = { x:-2, y:-1, ang:34 };
+    S.rays = 6; S.spread = 30; S.bounces = 14; S.refl = .93; S.scatter = 2;
+    S.bendMode = 'straight'; S.fanParallel = false;
+    S.surfs = [0,1,2].map(i => {
+      const a = i*TAU/3 + Math.PI/6;
+      return makeSurf('mirror', { x:Math.cos(a)*5, y:Math.sin(a)*5, len:11.5, ang:(a*R2D+90)%360, form:'arc', curve:.22 });
+    });
+    S.surfs.push(makeSurf('wall', { x:0, y:-9.5, len:28, ang:0 }));
+  }
+};
+function applyPreset(name, quiet) {
+  pushUndo();
+  PRESETS[name]();
+  S.surfs.forEach((m, i) => { m.id = i + 1; });
+  S.nextId = S.surfs.length + 1;
+  S.sel = S.surfs[0] ? S.surfs[0].id : 0;
+  S.measure = 1;
+  S.sceneName = name;
+  touch(); fitScene();
+  if (!quiet) toast('Сцена: ' + name, 'ok');
+}
+
+/* ==========================================================
+   ИСТОРИЯ / ФАЙЛЫ
+   ========================================================== */
+function snapshot() {
+  return JSON.stringify({
+    src: S.src, rays: S.rays, spread: S.spread, bendMode: S.bendMode, bend: S.bend,
+    waveAmp: S.waveAmp, waveLen: S.waveLen, bendAfter: S.bendAfter, guide: S.guide,
+    bounces: S.bounces, refl: S.refl, scatter: S.scatter, measure: S.measure,
+    width: S.width, glow: S.glow, speed: S.speed, beam: S.beam, bounce: S.bounce,
+    fanParallel: S.fanParallel, sceneName: S.sceneName, sel: S.sel, nextId: S.nextId,
+    surfs: S.surfs.map(m => ({
+      id:m.id, type:m.type, form:m.form, x:m.x, y:m.y, len:m.len, ang:m.ang,
+      curve:m.curve, pts:m.pts ? m.pts.map(p => ({x:p.x,y:p.y})) : null,
+      albedo:m.albedo, color:m.color, on:m.on
+    }))
+  });
+}
+function restore(json, quiet) {
+  const o = typeof json === 'string' ? JSON.parse(json) : json;
+  if (!o || !Array.isArray(o.surfs)) throw new Error('Неверный формат сцены');
+  Object.assign(S, {
+    src: o.src || S.src, rays: o.rays ?? S.rays, spread: o.spread ?? S.spread,
+    bendMode: o.bendMode || 'straight', bend: o.bend ?? .2,
+    waveAmp: o.waveAmp ?? 26, waveLen: o.waveLen ?? 6,
+    bendAfter: o.bendAfter !== false, guide: o.guide !== false,
+    bounces: o.bounces ?? 9, refl: o.refl ?? .93, scatter: o.scatter ?? 3,
+    measure: o.measure ?? 1, width: o.width ?? 2.2, glow: o.glow ?? 15, speed: o.speed ?? 1.1,
+    beam: o.beam || '#ffcf5c', bounce: o.bounce || '#25d9f0',
+    fanParallel: !!o.fanParallel, sceneName: o.sceneName || 'Своя сцена',
+    sel: o.sel ?? 0, nextId: o.nextId ?? (o.surfs.length + 1)
+  });
+  S.surfs = o.surfs.map(m => {
+    const s = makeSurf(m.type, {
+      id: m.id, form: m.form || 'line', x: m.x, y: m.y, len: m.len, ang: m.ang,
+      curve: m.curve || 0, albedo: m.albedo ?? .32, color: m.color, on: m.on !== false
+    });
+    s.pts = m.pts ? m.pts.map(p => ({ x:p.x, y:p.y })) : (s.form === 'spline' ? defaultSpline(s) : null);
+    s._poly = null; s._key = '';
+    return s;
+  });
+  S.nextId = Math.max(S.nextId, ...S.surfs.map(m => m.id + 1), 1);
+  if (!S.surfs.some(m => m.id === S.sel)) S.sel = S.surfs[0] ? S.surfs[0].id : 0;
+  touch();
+  if (!quiet) fitScene();
+}
+function pushUndo() {
+  RUN.undo.push(snapshot());
+  if (RUN.undo.length > 40) RUN.undo.shift();
+}
+function doUndo() {
+  if (!RUN.undo.length) { toast('Нечего отменять'); return; }
+  const s = RUN.undo.pop();
+  try { restore(s, true); toast('Действие отменено', 'ok'); }
+  catch (e) { toast('Не удалось отменить', 'err'); }
+}
+const LS_KEY = 'raylab.scene.v1';
+let saveT = null;
+function saveLocal() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem(LS_KEY, snapshot()); } catch (e) {}
+  }, 420);
+}
+function savePNG() {
+  try {
+    const cv = V.cv;
+    const o = document.createElement('canvas');
+    o.width = cv.width; o.height = cv.height;
+    const c = o.getContext('2d');
+    c.fillStyle = S.theme === 'dark' ? '#080d1a' : '#ffffff';
+    c.fillRect(0, 0, o.width, o.height);
+    c.drawImage(cv, 0, 0);
+    const st = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
+    const a = document.createElement('a');
+    a.download = 'raylab_' + st + '.png';
+    a.href = o.toDataURL('image/png');
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Изображение сохранено (PNG)', 'ok');
+  } catch (e) { toast('Не удалось сохранить изображение', 'err'); }
+}
+
+/* ==========================================================
+   ФОРМА ПОВЕРХНОСТИ
+   ========================================================== */
+function toSpline(m) {
+  const cps = [0, 1/3, 2/3, 1].map(t => { const p = polyAt(m, t); return { x:p.x, y:p.y }; });
+  m.pts = cps; m.form = 'spline'; m._poly = null;
+}
+function fromSpline(m, form) {
+  const a = m.pts[0], b = m.pts[m.pts.length-1];
+  m.x = (a.x + b.x)/2; m.y = (a.y + b.y)/2;
+  m.len = clamp(Math.hypot(b.x-a.x, b.y-a.y), 1, 34);
+  m.ang = (Math.atan2(b.y-a.y, b.x-a.x)*R2D + 360) % 360;
+  m.form = form; m._poly = null;
+}
+function shapeSpline(m, kind) {
+  const cx = m.pts ? m.pts.reduce((s,p)=>s+p.x,0)/m.pts.length : m.x;
+  const cy = m.pts ? m.pts.reduce((s,p)=>s+p.y,0)/m.pts.length : m.y;
+  const a = m.ang*D2R, u = { x:Math.cos(a), y:Math.sin(a) }, n = { x:-u.y, y:u.x };
+  const L = Math.max(8, m.len);
+  if (kind === 'wave') {
+    m.pts = [0,1,2,3,4,5].map(i => {
+      const t = (i/5 - .5) * L;
+      const off = Math.sin(i*1.25) * L * .16;
+      return { x: cx + u.x*t + n.x*off, y: cy + u.y*t + n.y*off };
+    });
+  } else if (kind === 'arch') {
+    m.pts = [-.5,-.25,0,.25,.5].map((t,i) => {
+      const off = (1 - Math.pow(t*2, 2)) * L * .3;
+      return { x: cx + u.x*L*t + n.x*off, y: cy + u.y*L*t + n.y*off };
+    });
+  } else if (kind === 'spiral') {
+    m.pts = [];
+    for (let i = 0; i < 9; i++) {
+      const ang = i*.78, r = 1.5 + i*(L/12);
+      m.pts.push({ x: cx + Math.cos(ang)*r, y: cy + Math.sin(ang)*r });
+    }
+  } else if (kind === 'ring') {
+    m.pts = [];
+    const R = L/3.2;
+    for (let i = 0; i < 9; i++) {
+      const ang = i*TAU/8;
+      m.pts.push({ x: cx + Math.cos(ang)*R, y: cy + Math.sin(ang)*R });
+    }
+  } else if (kind === 'zigzag') {
+    m.pts = [0,1,2,3,4,5,6].map(i => {
+      const t = (i/6 - .5) * L;
+      const off = (i % 2 ? 1 : -1) * L * .13;
+      return { x: cx + u.x*t + n.x*off, y: cy + u.y*t + n.y*off };
+    });
+  }
+  m.form = 'spline'; m._poly = null;
+}
+
+/* ==========================================================
+   ВЗАИМОДЕЙСТВИЕ С ХОЛСТОМ
+   ========================================================== */
+function bindCanvas() {
+  const cv = V.cv;
+  let pan = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+  cv.addEventListener('pointerdown', e => {
+    const p = pos(e);
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    pan = { x:p.x, y:p.y, cx:V.cx, cy:V.cy, m:0 };
+
+    const SX = V.sx(S.src.x), SY = V.sy(S.src.y);
+    const ha = S.src.ang*D2R;
+    const H = { x: SX + Math.cos(ha)*48, y: SY - Math.sin(ha)*48 };
+    if (Math.hypot(p.x-H.x, p.y-H.y) < 15) { RUN.drag = { t:'dir' }; pan = null; cv.style.cursor = 'grabbing'; return; }
+    if (Math.hypot(p.x-SX, p.y-SY) < 17) {
+      RUN.drag = { t:'src', ox:V.wx(p.x)-S.src.x, oy:V.wy(p.y)-S.src.y };
+      pan = null; cv.style.cursor = 'grabbing'; return;
+    }
+    const m = selSurf();
+    if (m && m.on) {
+      if (m.form === 'spline' && S.nodes) {
+        for (let i = 0; i < m.pts.length; i++) {
+          if (Math.hypot(p.x - V.sx(m.pts[i].x), p.y - V.sy(m.pts[i].y)) < 13) {
+            pushUndo();
+            RUN.drag = { t:'node', m, i }; pan = null; cv.style.cursor = 'grabbing'; return;
+          }
+        }
+      } else {
+        const [A, B] = surfEnds(m);
+        for (const pair of [[0, A], [1, B]]) {
+          if (Math.hypot(p.x - V.sx(pair[1].x), p.y - V.sy(pair[1].y)) < 13) {
+            pushUndo();
+            RUN.drag = { t:'end', m, end:pair[0], fixed:pair[0] === 0 ? B : A };
+            pan = null; cv.style.cursor = 'grabbing'; return;
+          }
+        }
+      }
+    }
+    let best = null, bestD = 14;
+    S.surfs.forEach(mm => {
+      if (!mm.on) return;
+      for (let i = 0; i <= 40; i++) {
+        const q = polyAt(mm, i/40);
+        const d = Math.hypot(p.x - V.sx(q.x), p.y - V.sy(q.y));
+        if (d < bestD) { bestD = d; best = mm; }
+      }
+    });
+    if (best) {
+      pushUndo();
+      S.sel = best.id;
+      RUN.drag = { t:'body', m:best, ox:V.wx(p.x)-best.x, oy:V.wy(p.y)-best.y,
+        pts: best.pts ? best.pts.map(q => ({x:q.x,y:q.y})) : null,
+        sx: V.wx(p.x), sy: V.wy(p.y) };
+      pan = null; cv.style.cursor = 'grabbing';
+      syncUI(); renderList(); RUN.dirty = true;
+      return;
+    }
+    if (S.tool === 'add') pan = null;
+    else cv.style.cursor = 'grabbing';
+  });
+
+  cv.addEventListener('pointermove', e => {
+    const p = pos(e);
+    const wx = V.wx(p.x), wy = V.wy(p.y);
+    $('#readout').textContent = 'x: ' + fmt(wx,2) + '   y: ' + fmt(wy,2) + '   масштаб ' + fmt(V.scale,0);
+    if (RUN.drag) {
+      const d = RUN.drag;
+      if (d.t === 'src') { S.src.x = wx - d.ox; S.src.y = wy - d.oy; }
+      else if (d.t === 'dir') {
+        const a = Math.atan2(-(p.y - V.sy(S.src.y)), p.x - V.sx(S.src.x)) * R2D;
+        S.src.ang = (a + 360) % 360;
+      }
+      else if (d.t === 'node') { d.m.pts[d.i] = { x:wx, y:wy }; d.m._poly = null; }
+      else if (d.t === 'body') {
+        if (d.m.form === 'spline' && d.pts) {
+          const dx = wx - d.sx, dy = wy - d.sy;
+          d.m.pts = d.pts.map(q => ({ x:q.x+dx, y:q.y+dy }));
+          d.m.x = d.m.pts.reduce((s,q)=>s+q.x,0)/d.m.pts.length;
+          d.m.y = d.m.pts.reduce((s,q)=>s+q.y,0)/d.m.pts.length;
+          d.m._poly = null;
+        } else { d.m.x = wx - d.ox; d.m.y = wy - d.oy; }
+      }
+      else if (d.t === 'end') {
+        const f = d.fixed;
+        d.m.len = clamp(Math.hypot(wx-f.x, wy-f.y), 1, 34);
+        d.m.x = (wx + f.x)/2; d.m.y = (wy + f.y)/2;
+        let a = Math.atan2(wy-f.y, wx-f.x)*R2D;
+        if (d.end === 0) a += 180;
+        d.m.ang = (a + 360) % 360;
+      }
+      RUN.dirty = true; syncUI();
+      return;
+    }
+    if (pan) {
+      const dx = p.x - pan.x, dy = p.y - pan.y;
+      pan.m = Math.max(pan.m, Math.abs(dx) + Math.abs(dy));
+      if (pan.m > 3) { V.cx = pan.cx - dx/V.scale; V.cy = pan.cy + dy/V.scale; RUN.dirty = true; }
+    }
+    let hv = null;
+    RUN.paths.forEach(path => path.hits.forEach((h, i) => {
+      const sx = V.sx(h.p.x), sy = V.sy(h.p.y);
+      if (Math.hypot(p.x-sx, p.y-sy) < 15) hv = { hit:h, i, sx, sy };
+    }));
+    RUN.hover = hv;
+    cv.style.cursor = hv ? 'help' : (S.tool === 'add' ? 'copy' : 'crosshair');
+  });
+
+  const up = e => {
+    if (RUN.drag) { RUN.drag = null; renderList(); saveLocal(); }
+    else if (pan && pan.m <= 3 && S.tool === 'add') {
+      const p = pos(e);
+      pushUndo();
+      const m = makeSurf(S.place, {
+        x: V.wx(p.x), y: V.wy(p.y),
+        ang: S.place === 'wall' ? 0 : 90, len: S.place === 'wall' ? 12 : 9,
+        form: S.place === 'wall' ? 'arc' : 'line', curve: S.place === 'wall' ? .28 : 0
+      });
+      S.surfs.push(m); S.sel = m.id;
+      touch();
+      toast((S.place === 'wall' ? 'Кривая стена ' : 'Зеркало ') + surfLabel(m) + ' установлено', 'ok');
+    }
+    pan = null;
+    cv.style.cursor = S.tool === 'add' ? 'copy' : 'crosshair';
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', () => { RUN.drag = null; pan = null; cv.style.cursor = 'crosshair'; });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const p = pos(e);
+    V.zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 1/1.12);
+    RUN.dirty = true;
+  }, { passive: false });
+  cv.addEventListener('dblclick', () => { V.reset(); fitScene(); });
+  cv.addEventListener('pointerleave', () => { RUN.hover = null; $('#readout').textContent = 'наведите курсор'; });
+}
+
+/* ==========================================================
+   ИНИЦИАЛИЗАЦИЯ ПУЛЬТА
+   ========================================================== */
+function buildUI() {
+  buildSliders($('#ctlSource'), CTL_SOURCE, 'cs', (k, v, p) => {
+    if (p.src) S.src[k] = v; else S[k] = v;
+    if (k === 'rays') S.measure = clamp(S.measure, 1, v);
+    RUN.dirty = true; syncUI(); saveLocal();
+  });
+  buildSliders($('#ctlBend'), CTL_BEND, 'cb', (k, v) => { S[k] = v; RUN.dirty = true; syncUI(); saveLocal(); });
+  buildSliders($('#ctlSurf'), CTL_SURF, 'cf', (k, v) => {
+    const m = selSurf(); if (!m) return;
+    m[k] = v; m._poly = null;
+    RUN.dirty = true; syncUI(); renderList(); saveLocal();
+  });
+  buildSliders($('#ctlTrace'), CTL_TRACE, 'ct', (k, v) => { S[k] = v; RUN.dirty = true; syncUI(); saveLocal(); });
+  buildToggles($('#tgBend'), TG_BEND, 'tb', (k, v) => { S[k] = v; RUN.dirty = true; saveLocal(); });
+  buildToggles($('#tgView'), TG_VIEW, 'tv', (k, v) => { S[k] = v; RUN.dirty = true; saveLocal(); });
+
+  $('#presets').innerHTML = Object.keys(PRESETS).map(k =>
+    '<button type="button" class="chip" data-preset="' + k + '">' + k + '</button>').join('');
+  $('#presets').addEventListener('click', e => {
+    const b = e.target.closest('[data-preset]');
+    if (!b) return;
+    $$('#presets .chip').forEach(c => c.classList.toggle('on', c === b));
+    applyPreset(b.dataset.preset);
+  });
+
+  $('#bendModes').addEventListener('click', e => {
+    const b = e.target.closest('[data-bend]'); if (!b) return;
+    S.bendMode = b.dataset.bend;
+    touch(); toast('Форма луча: ' + BEND_NAME[S.bendMode], 'ok');
+  });
+  $('#surfTypes').addEventListener('click', e => {
+    const b = e.target.closest('[data-type]'); if (!b) return;
+    const m = selSurf(); if (!m || m.type === b.dataset.type) return;
+    pushUndo();
+    m.type = b.dataset.type;
+    m.color = m.type === 'wall' ? '#b8926a' : '#a8c0e4';
+    touch();
+    toast(m.type === 'wall' ? 'Глухая стена — луч гаснет' : 'Зеркало — луч отражается', 'ok');
+  });
+  $('#surfForms').addEventListener('click', e => {
+    const b = e.target.closest('[data-form]'); if (!b) return;
+    const m = selSurf(); if (!m || m.form === b.dataset.form) return;
+    pushUndo();
+    const from = m.form, to = b.dataset.form;
+    if (to === 'spline') toSpline(m);
+    else if (from === 'spline') fromSpline(m, to);
+    else m.form = to;
+    if (to === 'arc' && Math.abs(m.curve) < .05) m.curve = .3;
+    m._poly = null;
+    touch();
+    toast('Форма поверхности: ' + FORM_NAME[to], 'ok');
+  });
+  $('#spAdd').addEventListener('click', () => {
+    const m = selSurf(); if (!m || m.form !== 'spline' || m.pts.length >= 12) return;
+    pushUndo();
+    let bi = 0, bl = -1;
+    for (let i = 0; i < m.pts.length-1; i++) {
+      const L = Math.hypot(m.pts[i+1].x-m.pts[i].x, m.pts[i+1].y-m.pts[i].y);
+      if (L > bl) { bl = L; bi = i; }
+    }
+    const a = m.pts[bi], b = m.pts[bi+1];
+    m.pts.splice(bi+1, 0, { x:(a.x+b.x)/2, y:(a.y+b.y)/2 });
+    m._poly = null; touch();
+  });
+  $('#spDel').addEventListener('click', () => {
+    const m = selSurf(); if (!m || m.form !== 'spline' || m.pts.length <= 2) return;
+    pushUndo();
+    m.pts.splice(m.pts.length-1, 1);
+    m._poly = null; touch();
+  });
+  $$('#splineTools .chip[data-shape]').forEach(ch => ch.addEventListener('click', () => {
+    const m = selSurf(); if (!m) return;
+    pushUndo();
+    shapeSpline(m, ch.dataset.shape);
+    touch(); fitScene();
+    toast('Кривая: ' + ch.textContent, 'ok');
+  }));
+
+  $('#srcX').addEventListener('input', e => { const v = num(e.target.value); if (isFinite(v)) { S.src.x = v; RUN.dirty = true; saveLocal(); } });
+  $('#srcY').addEventListener('input', e => { const v = num(e.target.value); if (isFinite(v)) { S.src.y = v; RUN.dirty = true; saveLocal(); } });
+  $('#colBeam').addEventListener('input', e => { S.beam = e.target.value; $('#swBeam').style.background = e.target.value; RUN.dirty = true; syncUI(); saveLocal(); });
+  $('#colBounce').addEventListener('input', e => { S.bounce = e.target.value; $('#swBounce').style.background = e.target.value; RUN.dirty = true; syncUI(); saveLocal(); });
+  $('#colSurf').addEventListener('input', e => {
+    const m = selSurf(); if (!m) return;
+    m.color = e.target.value; $('#swSurf').style.background = e.target.value;
+    RUN.dirty = true; renderList(); saveLocal();
+  });
+
+  $('#toolSel').addEventListener('click', () => { S.tool = 'select'; syncUI(); });
+  $('#toolMirror').addEventListener('click', () => { S.tool = 'add'; S.place = 'mirror'; syncUI(); toast('Кликните по полю — поставить зеркало'); });
+  $('#toolWall').addEventListener('click', () => { S.tool = 'add'; S.place = 'wall'; syncUI(); toast('Кликните по полю — поставить кривую стену'); });
+  $('#addMirror').addEventListener('click', () => {
+    pushUndo();
+    const m = makeSurf('mirror', { x:V.cx, y:V.cy, ang:90 });
+    S.surfs.push(m); S.sel = m.id; touch();
+  });
+  $('#addWall').addEventListener('click', () => {
+    pushUndo();
+    const m = makeSurf('wall', { x:V.cx, y:V.cy, ang:0, len:13, form:'arc', curve:.3 });
+    S.surfs.push(m); S.sel = m.id; touch(); toast('Кривая глухая стена добавлена', 'ok');
+  });
+  $('#dupSurf').addEventListener('click', () => {
+    const m = selSurf(); if (!m) return;
+    pushUndo();
+    const c = makeSurf(m.type, {
+      form:m.form, x:m.x+1.6, y:m.y-1.6, len:m.len, ang:m.ang, curve:m.curve,
+      albedo:m.albedo, color:m.color,
+      pts: m.pts ? m.pts.map(p => ({ x:p.x+1.6, y:p.y-1.6 })) : null
+    });
+    S.surfs.push(c); S.sel = c.id; touch(); toast('Копия создана', 'ok');
+  });
+  $('#delSurf').addEventListener('click', () => {
+    const m = selSurf(); if (!m) return;
+    pushUndo();
+    S.surfs = S.surfs.filter(x => x.id !== m.id);
+    S.sel = S.surfs[0] ? S.surfs[0].id : 0;
+    touch();
+    toast('Поверхность ' + surfLabel(m) + ' удалена', '', { label:'Вернуть', fn: doUndo });
+  });
+  $('#surfList').addEventListener('input', e => {
+    const id = e.target.dataset.clr; if (id === undefined) return;
+    const m = S.surfs.find(x => x.id === +id); if (!m) return;
+    m.color = e.target.value;
+    const l = e.target.closest('label'); if (l) l.style.background = e.target.value;
+    if (m.id === S.sel) $('#swSurf').style.background = e.target.value;
+    RUN.dirty = true; saveLocal();
+  });
+  $('#surfList').addEventListener('click', e => {
+    if (e.target.closest('.sw')) return;
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      const id = +del.dataset.del;
+      const m = S.surfs.find(x => x.id === id);
+      pushUndo();
+      S.surfs = S.surfs.filter(x => x.id !== id);
+      if (!S.surfs.some(x => x.id === S.sel)) S.sel = S.surfs[0] ? S.surfs[0].id : 0;
+      touch();
+      toast('Поверхность ' + (m ? surfLabel(m) : '') + ' удалена', '', { label:'Вернуть', fn: doUndo });
+      return;
+    }
+    const vis = e.target.closest('[data-vis]');
+    if (vis) {
+      const m = S.surfs.find(x => x.id === +vis.dataset.vis);
+      if (m) { m.on = !m.on; touch(); }
+      return;
+    }
+    const li = e.target.closest('li');
+    if (li) { S.sel = +li.dataset.id; touch(); }
+  });
+
+  $('#btnRandom').addEventListener('click', () => {
+    pushUndo();
+    S.fanParallel = false;
+    S.src = { x:-11 + Math.random()*3, y:-6 + Math.random()*12, ang:Math.random()*360 };
+    S.rays = 3 + Math.floor(Math.random()*7);
+    S.spread = Math.random()*45;
+    S.bendMode = ['straight','arc','mirage','wave'][Math.floor(Math.random()*4)];
+    S.bend = (Math.random() - .35) * .8;
+    S.waveAmp = 10 + Math.random()*40;
+    S.waveLen = 3 + Math.random()*7;
+    S.surfs = [];
+    const nm = 1 + Math.floor(Math.random()*3), nw = 2 + Math.floor(Math.random()*3);
+    for (let i = 0; i < nm; i++) S.surfs.push(makeSurf('mirror', {
+      x:-3 + Math.random()*13, y:-7 + Math.random()*14, len:6 + Math.random()*7,
+      ang:Math.random()*360, form: Math.random() < .45 ? 'arc' : 'line', curve:(Math.random()-.5)*1.1 }));
+    for (let i = 0; i < nw; i++) {
+      const w = makeSurf('wall', { x:-6 + Math.random()*16, y:-8 + Math.random()*16,
+        len:8 + Math.random()*10, ang:Math.random()*360, albedo:.15 + Math.random()*.4 });
+      if (Math.random() < .55) { w.form = 'spline'; shapeSpline(w, ['wave','arch','spiral','zigzag'][Math.floor(Math.random()*4)]); }
+      else { w.form = 'arc'; w.curve = (Math.random()-.5)*1.2; }
+      S.surfs.push(w);
+    }
+    S.surfs.forEach((m,i) => { m.id = i+1; });
+    S.nextId = S.surfs.length + 1;
+    S.sel = S.surfs[0].id; S.measure = 1;
+    S.sceneName = 'Случайная сцена';
+    $$('#presets .chip').forEach(c => c.classList.remove('on'));
+    touch(); fitScene(); toast('Случайная сцена собрана', 'ok');
+  });
+  $('#btnClear').addEventListener('click', () => {
+    if (!S.surfs.length) { toast('Поверхностей и так нет'); return; }
+    pushUndo();
+    S.surfs = []; S.sel = 0; S.sceneName = 'Пустая сцена';
+    $$('#presets .chip').forEach(c => c.classList.remove('on'));
+    touch();
+    toast('Все поверхности удалены', '', { label:'Вернуть', fn: doUndo });
+  });
+  $('#btnReset').addEventListener('click', () => {
+    applyPreset('Зеркала и кривые стены');
+    $$('#presets .chip').forEach(c => c.classList.toggle('on', c.dataset.preset === 'Зеркала и кривые стены'));
+  });
+  $('#btnSave').addEventListener('click', () => {
+    try {
+      const blob = new Blob([snapshot()], { type:'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'raylab-scene.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('Сцена сохранена в файл', 'ok');
+    } catch (e) { toast('Не удалось сохранить файл', 'err'); }
+  });
+  $('#btnOpen').addEventListener('click', () => $('#fileIn').click());
+  $('#fileIn').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try { pushUndo(); restore(String(rd.result)); $$('#presets .chip').forEach(c => c.classList.remove('on')); toast('Сцена загружена', 'ok'); }
+      catch (err) { toast('Файл не похож на сцену RAYLAB', 'err'); }
+    };
+    rd.onerror = () => toast('Не удалось прочитать файл', 'err');
+    rd.readAsText(f);
+    e.target.value = '';
+  });
+
+  $('#btnPlay').addEventListener('click', togglePlay);
+  $('#btnUndo').addEventListener('click', doUndo);
+  $('#btnPng').addEventListener('click', savePNG);
+  $('#btnTheme').addEventListener('click', () => setTheme(S.theme === 'dark' ? 'light' : 'dark'));
+
+  $$('.tools [data-z]').forEach(b => b.addEventListener('click', () => {
+    const act = b.dataset.z;
+    if (act === 'fit') { fitScene(); return; }
+    if (act === 'reset') { V.reset(); fitScene(); return; }
+    V.zoomAt(V.w/2, V.h/2, act === 'in' ? 1.25 : 1/1.25);
+    RUN.dirty = true;
+  }));
+
+  window.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === '1') { S.tool = 'select'; syncUI(); }
+    else if (e.key === '2') { S.tool = 'add'; S.place = 'mirror'; syncUI(); }
+    else if (e.key === '3') { S.tool = 'add'; S.place = 'wall'; syncUI(); }
+    else if (e.key === 'Escape') { S.tool = 'select'; syncUI(); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); $('#delSurf').click(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
+  });
+}
+function togglePlay() {
+  S.playing = !S.playing;
+  $('#btnPlay').classList.toggle('act', S.playing);
+  $('#btnPlay').innerHTML = S.playing
+    ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
+}
+function setTheme(t) {
+  S.theme = t;
+  document.documentElement.dataset.theme = t;
+  CT = t === 'dark' ? CT_D : CT_L;
+  $('#themeIcon').innerHTML = t === 'dark'
+    ? '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'
+    : '<circle cx="12" cy="12" r="4.2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+  RUN.dirty = true;
+  try { localStorage.setItem('raylab.theme', t); } catch (e) {}
+}
+
+/* ==========================================================
+   ЗАПУСК
+   ========================================================== */
+function boot() {
+  V.cv = $('#cv');
+  V.ctx = V.cv.getContext('2d');
+  buildUI();
+  bindCanvas();
+
+  let loaded = false;
+  try {
+    const saved = localStorage.getItem(LS_KEY);
+    if (saved) { restore(saved, true); loaded = true; }
+  } catch (e) { loaded = false; }
+  if (!loaded) {
+    PRESETS['Зеркала и кривые стены']();
+    S.surfs.forEach((m,i) => { m.id = i+1; });
+    S.nextId = S.surfs.length + 1;
+    S.sel = S.surfs[0].id;
+    S.sceneName = 'Зеркала и кривые стены';
+  }
+  try {
+    const th = localStorage.getItem('raylab.theme');
+    setTheme(th === 'light' ? 'light' : 'dark');
+  } catch (e) { setTheme('dark'); }
+
+  $$('#presets .chip').forEach(c => c.classList.toggle('on', c.dataset.preset === S.sceneName));
+  syncUI(); renderList();
+  V.resize(); fitScene();
+
+  let rz = null;
+  const onResize = () => { clearTimeout(rz); rz = setTimeout(() => { V.resize(); RUN.dirty = true; }, 90); };
+  window.addEventListener('resize', onResize);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => { V.resize(); RUN.dirty = true; });
+    ro.observe($('#box'));
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.05, (now - last)/1000);
+    last = now;
+    if (!document.hidden) {
+      if (S.playing && S.photons) S.phase += dt * S.speed * 3;
+      drawFrame();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => setTimeout(() => { V.resize(); RUN.dirty = true; }, 40));
+  }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+</script>
+</body>
+</html>
